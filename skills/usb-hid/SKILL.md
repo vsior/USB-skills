@@ -4,7 +4,7 @@ description: Use when working with USB HID devices end-to-end — requirements, 
 license: MIT
 metadata:
   author: vsior
-  version: 0.5.0
+  version: 0.5.1
 ---
 
 # USB HID: сквозной процесс создания и взаимодействия с устройством
@@ -55,6 +55,35 @@ report descriptor, прошивка, enumeration, host-часть на Linux, о
 - Общая работа с USB из Linux user space вне HID (libusb/udev/usbmon для любого класса) →
   будущий скилл `usb-linux-host`.
 - Протокол шины, пакеты, CRC, транзакции → будущий скилл `usb-bus-protocol`.
+
+## Безопасность: изменения конфигурации хоста
+
+Скилл описывает, какие права, udev-правила и модули нужны для работы с HID,
+но **сам ничего в системе не меняет**. Скрипты в `scripts/` только читают
+информацию (sysfs, `lsusb`, `udevadm info`, `dmesg`) и не загружают модули,
+не пишут в sysfs и не применяют udev-правила.
+
+Действия, меняющие постоянную конфигурацию или состояние хоста — размещение
+правил в `/etc/udev/rules.d/`, добавление пользователя в группу `plugdev`,
+перечитывание/применение правил udev, загрузка модуля `usbmon`, монтирование
+`debugfs`, установка пакетов (`hid-tools` и т.п.) — требуют прав root и
+выполняются **только с явного подтверждения пользователя**. Перед изменением
+проверьте и при необходимости сохраните текущее состояние (существующие
+правила, `mount`, `lsmod`, состав групп пользователя).
+
+Предпочтительные безопасные варианты:
+
+- для доступа к `/dev/hidrawN` — udev-правило с `TAG+="uaccess"`
+  (доступ по активной локальной сессии через systemd-logind) вместо
+  `MODE="0666"`; для headless/SSH — `MODE="0660", GROUP="plugdev"` только
+  по согласованию с администратором;
+- для отладки шины — чтение уже доступного `/sys/kernel/debug/usb/usbmon/`
+  (если `debugfs` смонтирован); загрузка модуля `usbmon` и монтирование
+  `debugfs` — только администратором и с подтверждения пользователя.
+
+Справочные шаблоны правил и примеры (с предупреждениями) собраны в
+[`references/linux-host.md`](references/linux-host.md) (§2.4, §5.1) и
+[`assets/udev-rule-example.rules`](assets/udev-rule-example.rules).
 
 ## Маршрут end-to-end
 
@@ -131,7 +160,9 @@ report descriptor, прошивка, enumeration, host-часть на Linux, о
      [`end-to-end.md`](references/end-to-end.md). Сверить таблицы дескрипторов и обработчики
      `SET_CONFIGURATION`/`SET_IDLE`/`GET_REPORT`.
    - **Host-утилита Linux**: этап 7–8 → [`linux-host.md`](references/linux-host.md).
-     Выбрать hidraw / hidapi / libusb по таблице сравнения; настроить udev-права.
+     Выбрать hidraw / hidapi / libusb по таблице сравнения; описать необходимые
+     udev-права (справочные примеры и предупреждения — в `linux-host.md` §2.4;
+     изменения конфигурации хоста — только с подтверждения пользователя).
    - **Arduino Nano v3.0 / ATmega328PB / V-USB**: прочитать
      [`arduino-nano-v3.md`](references/arduino-nano-v3.md), запустить
      [`check-arduino-nano-hid.sh`](scripts/check-arduino-nano-hid.sh), определить
@@ -142,7 +173,8 @@ report descriptor, прошивка, enumeration, host-часть на Linux, о
      [`check-atmega32u4-hid.sh`](scripts/check-atmega32u4-hid.sh), учесть native USB FS
      (PLL, `UVREGE`, загрузчик Caterina), этапы 1, 3–6.
    - **Отладка**: этап 9 → [`debugging.md`](references/debugging.md).
-     Собрать `lsusb -v`, `dmesg`, `usbmon`, `hid-recorder`; локализовать слой.
+     Собрать `lsusb -v`, `dmesg`, `usbmon` (чтение — с правами root; см.
+     `linux-host.md` §5.1), `hid-recorder`; локализовать слой.
    - **Полный цикл**: последовательно этапы 0–9 по таблице маршрута.
 2. Прочитать нужный reference целиком или найти нужный раздел по заголовкам файла.
 3. Для дескриптора — сверить Usage Page/Usage ID и `Report Size × Report Count = биты`.
@@ -163,7 +195,9 @@ report descriptor, прошивка, enumeration, host-часть на Linux, о
 - [ ] Прошивка обрабатывает стандартные запросы и HID-запросы (или осознанно STALL);
       неизвестные запросы не вешают устройство.
 - [ ] `lsusb -v -d VID:PID` показывает HID-дескриптор и endpoint'ы; `dmesg` без ошибок.
-- [ ] `/dev/hidrawN` создан, права настроены; input-отчёт читается, feature/output работает.
+- [ ] `/dev/hidrawN` создан, права настроены (изменения udev-правил/конфигурации
+      хоста — только с подтверждения пользователя); input-отчёт читается,
+      feature/output работает.
 - [ ] `usbmon`/`hid-recorder` подтверждают ожидаемые setup-пакеты и отсутствие лишних STALL.
 - [ ] Для Arduino Nano v3.0/ATmega328PB: мост идентифицирован (CH340/FT232/CP210x — не HID),
       при V-USB — low-speed (`bcdUSB 1.10`, `bMaxPacketSize0 8`, `wMaxPacketSize ≤ 8`,

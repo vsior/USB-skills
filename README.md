@@ -1,18 +1,18 @@
-# AI-USB-skills
+# USB-skills
 
 Набор [Agent Skills](https://www.skills.sh/) для разработки, отладки и reverse-engineering USB-устройств на Linux (C/Clang).
-Первый скилл — [`skills/usb-hid`](skills/usb-hid/SKILL.md) (готов, v0.5.0; включая Arduino Nano v3.0/ATmega328PB — V-USB vs USB-UART, и ATmega32U4 — native USB FS: Leonardo/Pro Micro/Teensy); далее планируются другие USB-скиллы (см. [`docs/ROADMAP.md`](docs/ROADMAP.md)).
+Первый скилл — [`skills/usb-hid`](skills/usb-hid/SKILL.md) (готов, v0.5.1; включая Arduino Nano v3.0/ATmega328PB — V-USB vs USB-UART, и ATmega32U4 — native USB FS: Leonardo/Pro Micro/Teensy); далее планируются другие USB-скиллы (см. [`docs/ROADMAP.md`](docs/ROADMAP.md)).
 
 ## Скиллы
 
 | Скилл | Статус | Назначение |
 |---|---|---|
-| [`usb-hid`](skills/usb-hid/SKILL.md) | ✅ готов, v0.5.0 | Сквозной процесс USB-HID: требования → выбор MCU → дескрипторы → report descriptor → прошивка → enumeration → Linux host → отладка; включая Arduino Nano v3.0/ATmega328PB (V-USB vs USB-UART) и ATmega32U4 (native USB FS: Leonardo/Pro Micro/Teensy) |
+| [`usb-hid`](skills/usb-hid/SKILL.md) | ✅ готов, v0.5.1 | Сквозной процесс USB-HID: требования → выбор MCU → дескрипторы → report descriptor → прошивка → enumeration → Linux host → отладка; включая Arduino Nano v3.0/ATmega328PB (V-USB vs USB-UART) и ATmega32U4 (native USB FS: Leonardo/Pro Micro/Teensy) |
 
 ## Структура репозитория
 
 ```text
-AI-USB-skills/
+USB-skills/
 ├── AGENTS.md                     # правила для AI-агентов, работающих в этом репозитории
 ├── README.md                     # этот файл
 ├── LICENSE                       # лицензия

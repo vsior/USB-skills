@@ -4,6 +4,15 @@
 > `hidapi`, `libusb`, `usbmon`/Wireshark, `hid-tools`, udev-правила и типовые ошибки доступа.
 > Linux-специфика — по документации ядра, libusb, hidapi, hid-tools.
 
+> **Предупреждение об изменениях хоста.** Правила и административные действия из
+> §2.4 и §5.1 меняют постоянную конфигурацию или состояние хоста (udev-правила,
+> состав групп пользователей, модули ядра, монтирование `debugfs`, установка
+> пакетов). Они требуют прав root и выполняются только с явного подтверждения
+> пользователя; перед изменением проверьте и сохраните текущее состояние.
+> Предпочтительны непривилегированные альтернативы: `TAG+="uaccess"` для
+> hidraw/usb и чтение уже доступного `/sys/kernel/debug/usb/usbmon/` без
+> загрузки модулей и монтирования.
+
 ## 1. Быстрый осмотр устройства
 
 ```bash
@@ -136,31 +145,45 @@ int main(void) {
 
 ### 2.4. udev-правила и права доступа
 
-`hidraw` создаётся с правами `root:root 0600`. Варианты доступа:
+`hidraw` создаётся с правами `root:root 0600`. Размещение правил
+в `/etc/udev/rules.d/` и изменение прав меняют постоянную конфигурацию хоста:
+требуются права root, предварительная проверка/сохранение существующих правил
+и явное подтверждение пользователя. Предпочтительный вариант для desktop —
+`TAG+="uaccess"`: доступ получает активная локальная сессия через
+systemd-logind, постоянные права всем пользователям не выдаются.
+
+Справочный шаблон (файл-пример; не применять без подтверждения пользователя)
+для `/etc/udev/rules.d/70-my-hid.rules`:
 
 ```ini
-# /etc/udev/rules.d/70-my-hid.rules
-
-# 1) Локальная графическая сессия: ACL через systemd-logind (рекомендуется для desktop)
+# 1) Локальная графическая сессия: ACL через systemd-logind (рекомендуется)
 SUBSYSTEM=="hidraw", ATTRS{idVendor}=="1234", ATTRS{idProduct}=="5678", TAG+="uaccess"
 
 # 2) Постоянное имя узла (не полагаться на hidraw0)
 SUBSYSTEM=="hidraw", ATTRS{idVendor}=="1234", ATTRS{idProduct}=="5678", SYMLINK+="myhid"
 
-# 3) Headless/сервер/SSH: группа plugdev (UID пользователя должен быть в группе)
+# 3) Headless/сервер/SSH: группа plugdev, пользователь должен входить в группу
 SUBSYSTEM=="hidraw", ATTRS{idVendor}=="1234", ATTRS{idProduct}=="5678", MODE="0660", GROUP="plugdev"
 ```
 
+Применение правил — административная операция: правила перечитываются и
+применяются к подсистеме `hidraw` штатными средствами `udevadm`
+(перечитывание правил и trigger; см. `man udevadm`). Выполнять только с явного
+подтверждения пользователя; перед этим сохраните текущие файлы
+в `/etc/udev/rules.d/`. Для headless-доступа администратор добавляет
+пользователя в группу `plugdev` (изменение учётной записи; только с
+подтверждения пользователя; затем нужен повторный вход).
+
+Проверка после применения (только чтение):
+
 ```bash
-sudo udevadm control --reload-rules
-sudo udevadm trigger --subsystem-match=hidraw
 udevadm info --query=all --name=/dev/hidraw0 | grep -E 'DEVPATH|DEVNAME|ID_|TAGS'
 getfacl /dev/hidraw0 2>/dev/null
 ```
 
 `ATTRS{idVendor}`/`ATTRS{idProduct}` ищутся по родителям в sysfs; для USB-устройства
 это VID/PID из device descriptor. Для libusb-доступа к `/dev/bus/usb/...` правило
-строится по `SUBSYSTEM=="usb"`:
+строится по `SUBSYSTEM=="usb"` (также в виде справочного шаблона):
 
 ```ini
 SUBSYSTEM=="usb", ATTR{idVendor}=="1234", ATTR{idProduct}=="5678", TAG+="uaccess"
@@ -360,12 +383,25 @@ int main(void) {
 
 ### 5.1. Захват usbmon
 
+> **Важно (изменение состояния хоста).** Загрузка модуля `usbmon` и
+> монтирование `debugfs` требуют прав root, меняют состояние хоста и
+> выполняются только с явного подтверждения пользователя. Сначала проверьте
+> текущее состояние (`lsmod`, `mount | grep debugfs`): возможно, модуль уже
+> загружен и `/sys/kernel/debug/usb/usbmon/` уже доступен. Без необходимости
+> не загружайте модули и не монтируйте файловые системы.
+
+Текстовый интерфейс находится в `/sys/kernel/debug/usb/usbmon/`
+(файлы `0u`, `1u`, `2u`, ...). Если каталог недоступен, возможны две причины:
+`debugfs` не смонтирован (администратор может смонтировать его в
+`/sys/kernel/debug`, тип ФС `debugfs`; см. `man mount`) или модуль `usbmon`
+не загружен (загружается администратором штатными средствами; см.
+`man modprobe`). Обе операции — только с подтверждения пользователя.
+
+Чтение дампа (только чтение; требует прав root/capabilities):
+
 ```bash
-sudo modprobe usbmon
-mount | grep debugfs || sudo mount -t debugfs none /sys/kernel/debug
-ls /sys/kernel/debug/usb/usbmon/          # 0u, 1u, 2u, ...
-sudo timeout 10 cat /sys/kernel/debug/usb/usbmon/0u > usbmon.txt   # все шины
-sudo cat /sys/kernel/debug/usb/usbmon/1u                           # только шина 1
+timeout 10 cat /sys/kernel/debug/usb/usbmon/0u > usbmon.txt   # все шины
+cat /sys/kernel/debug/usb/usbmon/1u                           # только шина 1
 ```
 
 - `0u` — все шины; `Nu` — шина `N`; суффикс `u` — текстовый интерфейс с данными.
@@ -412,7 +448,8 @@ which hid-descriptor && hid-descriptor --help
 ```
 
 `hid-tools` (`hid-decode`, `hid-recorder`, `hid-feature`, `hid-replay`, `hid-descriptor`)
-удобно ставить из актуальной версии (`pip install hid-tools`) или пакета дистрибутива.
+устанавливается из пакета дистрибутива или из актуальной версии через pip
+(установка пакетов меняет систему и выполняется только с подтверждения пользователя).
 `usbhid-dump` требует прав root и работает через usbfs. Если `hid-decode` в вашей версии
 не принимает бинарный файл — смотрите `hid-decode --help` или используйте `hidrd-convert`.
 
@@ -437,7 +474,7 @@ which hid-descriptor && hid-descriptor --help
 
 | Ошибка / симптом | Причина | Решение |
 |---|---|---|
-| `open /dev/hidraw0: Permission denied` | нет udev-правила, пользователь не в группе, `uaccess` не сработал (SSH/контейнер) | `ls -l /dev/hidraw0`, `id`; добавить `TAG+="uaccess"` или `GROUP="plugdev", MODE="0660"`; `udevadm control --reload-rules && udevadm trigger` |
+| `open /dev/hidraw0: Permission denied` | нет udev-правила, пользователь не в группе, `uaccess` не сработал (SSH/контейнер) | `ls -l /dev/hidraw0`, `id`; настроить udev-правило доступа (`TAG+="uaccess"` рекомендуется; для headless — `MODE`/`GROUP` по согласованию с администратором) и применить его (см. §2.4; изменения конфигурации хоста — только с подтверждения пользователя) |
 | `ls: cannot access '/dev/hidraw*'` | `usbhid` не привязан/не загружен, интерфейс не HID, no interrupt IN | `dmesg`, `lsmod \| grep usbhid`, `readlink /sys/bus/usb/devices/1-1:1.0/driver`; см. [`debugging.md`](debugging.md) |
 | `LIBUSB_ERROR_BUSY` при claim | `usbhid` всё ещё на интерфейсе | `libusb_detach_kernel_driver()` / auto-detach, затем `libusb_claim_interface()` |
 | `LIBUSB_ERROR_ACCESS` / `open /dev/bus/usb/...: Permission denied` | нет прав на usbfs-узел | udev `SUBSYSTEM=="usb"` с `TAG+="uaccess"`/`MODE`, либо root |
@@ -445,7 +482,7 @@ which hid-descriptor && hid-descriptor --help
 | `ioctl(HIDIOCGFEATURE): Resource temporarily unavailable` / `EAGAIN` | устройство не ответило/нет данных | повторить позже, проверить `dmesg`/usbmon; для feature — ответ STALL/таймаут |
 | `read(): EAGAIN` | данных нет (устройство отвечает NAK) | использовать `poll()`, не считать ошибкой |
 | `read(): 0` / `ENODEV` | устройство отключено | переоткрыть узел, заново найти hidraw |
-| `usbmon: Permission denied` | нет root, debugfs не смонтирован | `sudo`, `mount -t debugfs none /sys/kernel/debug`, `modprobe usbmon` |
+| `usbmon: Permission denied` | нет root, debugfs не смонтирован | запуск с правами root; при необходимости администратор загружает модуль `usbmon` и монтирует `debugfs` (см. §5.1; только с подтверждения пользователя) |
 | работа с «не тем» hidraw | номер `hidrawN` изменился после переподключения | не хардкодить номер; искать по VID/PID/имени или `SYMLINK+="myhid"` |
 | `hid_enumerate()` пуст / `hid_open()` не удался | нет прав, неверный VID/PID, неверный backend | проверить `hidapi`/`hidraw`-backend, udev-права, `hid_error()` |
 | `EPIPE` / `ETIMEDOUT` на обмене | STALL или отсутствие данных на устройстве | см. таблицы в [`debugging.md`](debugging.md) |
@@ -455,7 +492,8 @@ which hid-descriptor && hid-descriptor --help
 - [ ] `lsusb -d VID:PID -v` показывает `bInterfaceClass=0x03`, HID descriptor `0x21`, endpoint'ы.
 - [ ] `dmesg` без ошибок `hid`/`usbhid`; `usbhid` привязан к интерфейсу.
 - [ ] Для устройства создан `/dev/hidrawN`; `udevadm info` подтверждает узел.
-- [ ] Настроено udev-правило доступа (`TAG+="uaccess"` или `MODE`/`GROUP`).
+- [ ] Настроено udev-правило доступа (`TAG+="uaccess"` рекомендуется или
+      `MODE`/`GROUP`); изменения конфигурации хоста — только с подтверждения пользователя.
 - [ ] `hid-decode`/`hidrd-convert` разбирает report descriptor без ошибок.
 - [ ] Выбранный API соответствует задаче (hidraw/hidapi/libusb); при libusb — detach/attach и отсутствие конфликта с hidraw.
 - [ ] Input-отчёт читается, feature/output передаётся; Report ID учтён в буферах.

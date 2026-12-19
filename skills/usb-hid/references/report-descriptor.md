@@ -284,6 +284,10 @@ C0           End Collection
 
 ## 12. Разбор через hidrd и hid-tools
 
+Справочно (только чтение дескриптора; для доступа к hidraw/usbfs могут
+потребоваться права root или udev-правило доступа — см.
+[`linux-host.md`](linux-host.md) §2.4):
+
 ```bash
 # Бинарный report descriptor из sysfs → человекочитаемый вид
 hid-decode /sys/bus/usb/devices/1-1:1.0/report_descriptor
@@ -292,9 +296,10 @@ hid-decode /sys/bus/usb/devices/1-1:1.0/report_descriptor
 hidrd-convert -i hex -o spec report.hex
 hidrd-convert -i spec -o hex report.spec > report.hex
 
-# Дамп дескриптора с устройства и запись/воспроизведение отчётов
+# Дамп дескриптора и отчётов (справочно, требует прав root/capabilities;
+# hid-recorder пишет дамп в файл, hid-replay — воспроизводит, т.е. отправляет отчёты устройству)
 sudo usbhid-dump -d 1234:5678 -e descriptor
-sudo hid-recorder -d /dev/hidraw0
+sudo hid-recorder /dev/hidraw0
 sudo hid-replay /dev/hidraw0 recording.txt
 ```
 

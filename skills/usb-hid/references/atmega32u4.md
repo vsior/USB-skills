@@ -349,7 +349,7 @@ Caterina (Leonardo/Pro Micro):
 | Шина | `usbmon`, Wireshark | Может требовать root/debugfs |
 | HID-утилиты | `hid-recorder`, `hid-decode`, `usbhid-dump` | Чтение отчётов и разбор report descriptor |
 
-Пример сборки (не запускать прошивку без подтверждения):
+Пример сборки (только сборка; прошивка — только с явного подтверждения пользователя):
 
 ```bash
 avr-gcc -mmcu=atmega32u4 -DF_CPU=16000000UL -Os -Wall -Wextra \
@@ -396,7 +396,10 @@ dmesg | grep -iE 'usb|hid|usbhid|full-speed|low-speed|caterina|cdc_acm|ttyACM|hi
 - при Caterina в режиме загрузчика — CDC ACM `/dev/ttyACM*` (не HID).
 
 > `dmesg` и `usbmon` могут требовать root; для `hidraw` нужны udev-правила
-> (`TAG+="uaccess"` или `MODE`/`GROUP`), см. [`linux-host.md`](linux-host.md).
+> (`TAG+="uaccess"` предпочтительно или `MODE`/`GROUP`), см. [`linux-host.md`](linux-host.md).
+> Изменения конфигурации хоста (udev-правила, загрузка модуля `usbmon`,
+> монтирование `debugfs`) требуют прав root и выполняются только с явного
+> подтверждения пользователя.
 
 Скрипты скилла:
 

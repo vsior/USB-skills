@@ -136,6 +136,10 @@ datasheet/reference manual.
 
 ## 8. Этап 7–8 — хост Linux и обмен
 
+Справочно (только чтение; загрузка модуля `usbmon` и монтирование `debugfs`
+меняют состояние хоста, требуют root и выполняются только с подтверждения
+пользователя — см. [`linux-host.md`](linux-host.md) §5.1).
+
 ```bash
 # 1. Найти устройство и посмотреть дескрипторы
 lsusb -d 1234:5678 -v
@@ -147,8 +151,8 @@ ls -l /dev/hidraw*
 sudo usbhid-dump -d 1234:5678 -e descriptor
 hid-decode /sys/.../report_descriptor   # или hidrd-convert
 
-# 3. Дамп шины
-sudo modprobe usbmon
+# 3. Дамп шины (модуль usbmon/debugfs должны быть уже доступны;
+#    загрузка/монтирование — административно и только с подтверждения пользователя)
 sudo cat /sys/kernel/debug/usb/usbmon/0u
 ```
 

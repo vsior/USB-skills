@@ -6,6 +6,13 @@
 > [`hid-requests.md`](hid-requests.md), дескрипторы — в [`hid-descriptors.md`](hid-descriptors.md).
 > Особенности ATmega32U4 (native USB FS, PLL, Caterina) — в [`atmega32u4.md`](atmega32u4.md).
 
+> **Изменения хоста.** Рекомендации «Исправление» и сбор дампов могут
+> упоминать загрузку модулей, udev-правила и монтирование `debugfs`. Это
+> административные операции: требуются права root, проверка/сохранение
+> текущего состояния и явное подтверждение пользователя. Предпочтительные
+> безопасные варианты — udev `TAG+="uaccess"` и чтение уже доступного usbmon;
+> подробности и предупреждения — в [`linux-host.md`](linux-host.md) (§2.4, §5.1).
+
 ## 1. Порядок локализации
 
 1. **Физика/питание**: `dmesg -w`, `lsusb` — устройство вообще появилось?
@@ -28,9 +35,9 @@
 | `dmesg`: `config 1 has an invalid interface number` / `interface ... has no endpoint` | Ошибка в configuration/interface/endpoint дескрипторе | `lsusb -v -d VID:PID`, hex-дамп | Сверить `bInterfaceNumber`, `bNumEndpoints`, `bLength`, сумму длин |
 | `dmesg`: `hid: ... report descriptor ...` / `item ...` / `report descriptor is invalid` | Битый report descriptor, несбалансированные Collection, выход за границы, нулевой Report Size/Count | `hid-decode /sys/.../report_descriptor`, `hidrd-convert` | Исправить item'ы, `Collection`/`End Collection`, Logical Min/Max, размеры |
 | `dmesg`: `usbhid: ... couldn't find an input interrupt endpoint` | Нет interrupt IN endpoint или неверный `bmAttributes` | `lsusb -v` | Добавить interrupt IN (`bmAttributes=0x03`, `bEndpointAddress` с битом 7) |
-| `hid-generic`/`usbhid` не привязался, hidraw нет | `bInterfaceClass != 0x03`; драйвер не загружен; интерфейс уже занят другим драйвером | `lsusb -v`, `lsmod \| grep usbhid`, `readlink /sys/bus/usb/devices/1-1:1.0/driver` | `bInterfaceClass=0x03`; `modprobe usbhid`; проверить `dmesg` о конфликте |
+| `hid-generic`/`usbhid` не привязался, hidraw нет | `bInterfaceClass != 0x03`; драйвер не загружен; интерфейс уже занят другим драйвером | `lsusb -v`, `lsmod \| grep usbhid`, `readlink /sys/bus/usb/devices/1-1:1.0/driver` | `bInterfaceClass=0x03`; при необходимости загрузить драйвер `usbhid` (административная операция, только с подтверждения пользователя); проверить `dmesg` о конфликте |
 | `/dev/hidrawN` не создан, но `usbhid` привязан | Ошибка разбора report descriptor; нет input report; отключён hidraw в ядре | `dmesg`, `/sys/class/hidraw/`, `CONFIG_HIDRAW` | Исправить report descriptor; проверить конфигурацию ядра |
-| `Permission denied` на `/dev/hidrawN` | Нет udev-правила/группы, `uaccess` не активен | `ls -l /dev/hidraw0`, `id`, `getfacl` | udev: `TAG+="uaccess"` или `MODE="0660", GROUP="plugdev"`; см. [`linux-host.md`](linux-host.md) |
+| `Permission denied` на `/dev/hidrawN` | Нет udev-правила/группы, `uaccess` не активен | `ls -l /dev/hidraw0`, `id`, `getfacl` | udev: рекомендуется `TAG+="uaccess"`; для headless — `MODE="0660", GROUP="plugdev"` по согласованию с администратором; изменение правил — только с подтверждения пользователя; см. [`linux-host.md`](linux-host.md) |
 | `Permission denied` на `/dev/bus/usb/...` (libusb) | Нет прав на usbfs | `ls -l /dev/bus/usb/BBB/DDD` | udev `SUBSYSTEM=="usb"` с `TAG+="uaccess"`/`MODE`, либо root |
 | `LIBUSB_ERROR_BUSY` | `usbhid` занимает интерфейс | `lsusb -t`, `libusb_kernel_driver_active()` | `libusb_detach_kernel_driver()` до `claim_interface`, вернуть после |
 | `EPIPE`/`LIBUSB_ERROR_PIPE` на обмене | Устройство отвечает STALL (неизвестный запрос/отчёт/ID) | `usbmon`, `dmesg` | Реализовать запрос или убрать STALL для штатных случаев; проверить `wValue`/Report ID |
@@ -51,10 +58,12 @@
 | `device descriptor read/64, error -71` (ATmega32U4) | Не включены/не настроены PLL, `UHWCON.UVREGE`, `USBCON.USBE`/`FRZCLK`, неверный кварц 8 vs 16 МГц, неверный `F_CPU` | `lsusb -v`, `dmesg`, `usbmon`; проверить `PLLCSR` (`PINDIV`, `PLLE`, `PLOCK`), снятие `FRZCLK`, `UDCON` attach, кварц | Последовательность PLL/`UVREGE`/`USBE`/`PLOCK`/`FRZCLK`, `F_CPU` по кварцу, `bMaxPacketSize0`; см. [`atmega32u4.md`](atmega32u4.md) |
 | ATmega32U4: `lsusb` видит устройство, но нет `/dev/hidrawN` | `bInterfaceClass ≠ 0x03`, `usbhid` не привязан, ошибка report descriptor, нет interrupt IN | `lsusb -v`, `dmesg` (`hid-generic`, `usbhid`), `readlink /sys/bus/usb/devices/.../driver`, `hid-decode` | Проверить `bInterfaceClass=0x03`, HID descriptor `0x21`, endpoint `0x81`, report descriptor; см. [`atmega32u4.md`](atmega32u4.md) |
 | Caterina не входит в загрузчик (Leonardo/Pro Micro) | Не выполнен двойной сброс, истекло окно (~8 с), у клона другой загрузчик | `dmesg` (`cdc_acm`, `ttyACM`), `/dev/ttyACM*`, `lsusb -v` (VID/PID загрузчика) | Двойной сброс, окно ~8 с, `avrdude -c avr109 -p m32u4 -P /dev/ttyACM*`; VID/PID загрузчика с оговоркой; у клона — его загрузчик (DFU/собственный); см. [`atmega32u4.md`](atmega32u4.md) |
-| `usbmon` пуст / `Permission denied` | `usbmon` не загружен, debugfs не смонтирован, нет root | `lsmod \| grep usbmon`, `mount \| grep debugfs` | `sudo modprobe usbmon`, `sudo mount -t debugfs none /sys/kernel/debug`, запуск с `sudo` |
-| `hid-recorder`/`usbhid-dump` не видят устройство | Нет прав, неверный VID:PID/интерфейс, `usbhid` отсоединён | `lsusb -t`, `id`, `dmesg` | Запуск с `sudo`, проверить VID:PID и номер интерфейса, вернуть `usbhid` |
+| `usbmon` пуст / `Permission denied` | `usbmon` не загружен, debugfs не смонтирован, нет root | `lsmod \| grep usbmon`, `mount \| grep debugfs` | чтение с правами root; при необходимости администратор загружает модуль `usbmon` и монтирует `debugfs` (см. [`linux-host.md`](linux-host.md) §5.1; только с подтверждения пользователя) |
+| `hid-recorder`/`usbhid-dump` не видят устройство | Нет прав, неверный VID:PID/интерфейс, `usbhid` отсоединён | `lsusb -t`, `id`, `dmesg` | Запуск с правами root, проверить VID:PID и номер интерфейса, вернуть `usbhid` |
 
 ## 3. Сбор дампов
+
+Справочно (изменения конфигурации/состояния хоста — только с подтверждения пользователя).
 
 ```bash
 # 1. Дескрипторы и дерево
@@ -74,9 +83,11 @@ sudo timeout 5 usbhid-dump -d 1234:5678 -e stream -i 0 > stream.txt
 sudo timeout 5 hid-recorder /dev/hidraw0 > hidraw.txt
 
 # 5. Шина (setup-пакеты, STALL/NAK, данные)
-sudo modprobe usbmon
-sudo mount -t debugfs none /sys/kernel/debug 2>/dev/null || true
-sudo timeout 10 cat /sys/kernel/debug/usb/usbmon/0u > usbmon.txt
+# Справочно: модуль usbmon и debugfs должны быть уже доступны; их загрузка/
+# монтирование меняют состояние хоста, требуют root и подтверждения пользователя
+# (проверить: lsmod | grep usbmon, mount | grep debugfs; см. linux-host.md §5.1).
+# Чтение дампа требует прав root/capabilities:
+timeout 10 cat /sys/kernel/debug/usb/usbmon/0u > usbmon.txt
 # или в Wireshark: интерфейс usbmon0/usbmonN, фильтр
 #   usb.idVendor == 0x1234 && usb.idProduct == 0x5678
 ```

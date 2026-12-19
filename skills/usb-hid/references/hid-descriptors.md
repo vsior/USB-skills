@@ -235,14 +235,14 @@ Device Descriptor:
       bInterval              10
 ```
 
-Команды для дополнительной проверки:
+Команды для дополнительной проверки (справочно; только чтение):
 
 ```bash
 # Report descriptor из sysfs (если usbhid загружен)
 ls /sys/bus/usb/devices/*/report_descriptor
 hid-decode /sys/bus/usb/devices/1-1:1.0/report_descriptor
 
-# Через usbhid-dump (hex)
+# Через usbhid-dump (hex; требует прав root/capabilities)
 sudo usbhid-dump -d 1234:5678 -e descriptor
 ```
 

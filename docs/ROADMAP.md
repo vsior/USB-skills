@@ -6,11 +6,11 @@
 
 | Скилл | Статус | Назначение |
 |---|---|---|
-| [`usb-hid`](../skills/usb-hid/SKILL.md) | ✅ готов, v0.5.0 | Сквозной процесс USB-HID: требования, выбор MCU, дескрипторы, report descriptor, прошивка, enumeration, Linux host, отладка; включая Arduino Nano v3.0/ATmega328PB (V-USB vs USB-UART) и ATmega32U4 (native USB FS: Leonardo/Pro Micro/Teensy) |
+| [`usb-hid`](../skills/usb-hid/SKILL.md) | ✅ готов, v0.5.1 | Сквозной процесс USB-HID: требования, выбор MCU, дескрипторы, report descriptor, прошивка, enumeration, Linux host, отладка; включая Arduino Nano v3.0/ATmega328PB (V-USB vs USB-UART) и ATmega32U4 (native USB FS: Leonardo/Pro Micro/Teensy) |
 
 ### Что реализовано в `usb-hid`
 
-- `SKILL.md` v0.5.0: маршрут end-to-end (этапы 0–9), когда применять / когда не применять, карта скилла, порядок действий, чек-лист проверки результата.
+- `SKILL.md` v0.5.1: маршрут end-to-end (этапы 0–9), когда применять / когда не применять, карта скилла, порядок действий, чек-лист проверки результата.
 - `references/` (9 файлов): `end-to-end.md`, `hid-descriptors.md`, `report-descriptor.md`, `hid-requests.md`, `firmware-mcu.md`, `linux-host.md`, `debugging.md`, `arduino-nano-v3.md`, `atmega32u4.md`.
 - `assets/` (14 файлов): `hid-common.h`, `descriptors-keyboard.c`, `descriptors-mouse.c`, `descriptors-vendor.c`, `report-descriptor-keyboard.hex` (+ `.txt` разбор), `udev-rule-example.rules`, `hidraw-example.c`, `libusb-hid-example.c`, `v-usb-usbconfig-nano.h`, `v-usb-hid-nano-example.c`, `atmega32u4-usb-config.h`, `atmega32u4-descriptors.h`, `atmega32u4-hid-example.c`.
 - `scripts/` (6 исполняемых POSIX `sh`): `hid-device-info.sh`, `decode-report-descriptor.sh`, `parse-usbmon-hid.sh`, `check-hid-descriptor.sh`, `check-arduino-nano-hid.sh`, `check-atmega32u4-hid.sh`.

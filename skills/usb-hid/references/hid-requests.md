@@ -228,13 +228,17 @@ read(fd, in, sizeof(in));
 
 ## 6. Дамп usbmon
 
-Включение и просмотр:
+Просмотр (справочно):
+
+> Загрузка модуля `usbmon` и монтирование `debugfs` меняют состояние хоста,
+> требуют прав root и выполняются только с явного подтверждения пользователя
+> (см. [`linux-host.md`](linux-host.md) §5.1; там же проверка текущего
+> состояния). Предпочтительно читать уже доступный интерфейс usbmon.
 
 ```bash
-sudo modprobe usbmon
-lsusb -t                       # найти номер шины и порт
-sudo cat /sys/kernel/debug/usb/usbmon/1u
-# или в Wireshark — интерфейс USBPcap/USBmon
+lsusb -t                             # найти номер шины и порт
+cat /sys/kernel/debug/usb/usbmon/1u  # чтение требует прав root/capabilities
+# или в Wireshark — интерфейс usbmon0/usbmonN (Linux)
 ```
 
 Пример разбора запроса `SET_IDLE` (1 интерфейс, duration 0) на шине:
