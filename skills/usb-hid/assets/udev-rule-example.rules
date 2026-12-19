@@ -1,0 +1,61 @@
+# udev-rule-example.rules — шаблон правил udev для USB HID (hidraw).
+#
+# Куда положить:
+#   /etc/udev/rules.d/70-my-hid.rules
+# Применить:
+#   sudo udevadm control --reload-rules
+#   sudo udevadm trigger --subsystem-match=hidraw
+#
+# Как узнать VID/PID:
+#   lsusb
+#   lsusb -d 1234:5678 -v
+#   udevadm info --query=all --name=/dev/hidraw0
+#   # в udevadm info ищите ID_VENDOR_ID/ID_MODEL_ID или ATTRS{idVendor}/ATTRS{idProduct}
+#
+# Замените 1234 и 5678 на реальные idVendor/idProduct (hex, 4 цифры, нижний регистр).
+#
+# Что НЕ надо делать:
+#   - не привязывайтесь к номеру /dev/hidraw0 (он меняется после переподключения);
+#   - не ставьте MODE="0666" (доступ всем пользователям без аудита);
+#   - не используйте ATTR{idVendor} вместо ATTRS{idVendor} для hidraw:
+#     у узла hidraw нет собственных idVendor/idProduct, они в родительском USB-устройстве;
+#   - не дублируйте правило для каждого hidraw-интерфейса без фильтра по VID/PID —
+#     рискуете затронуть другие HID-устройства.
+
+# ---------------------------------------------------------------------------
+# Вариант 1 (рекомендуется для desktop): ACL через systemd-logind.
+# Устройство доступно активной локальной сессии; права не выдаются навсегда.
+# ---------------------------------------------------------------------------
+SUBSYSTEM=="hidraw", ATTRS{idVendor}=="1234", ATTRS{idProduct}=="5678", TAG+="uaccess"
+
+# ---------------------------------------------------------------------------
+# Вариант 2: стабильный symlink на узел.
+# Не полагаться на /dev/hidraw0; использовать /dev/my-hid или /dev/hid/my-hid.
+# ---------------------------------------------------------------------------
+SUBSYSTEM=="hidraw", ATTRS{idVendor}=="1234", ATTRS{idProduct}=="5678", SYMLINK+="my-hid"
+
+# ---------------------------------------------------------------------------
+# Вариант 3 (headless/SSH): доступ группе plugdev.
+# Пользователь должен состоять в группе: sudo usermod -aG plugdev "$USER"
+# После изменения группы нужен повторный вход.
+# ---------------------------------------------------------------------------
+SUBSYSTEM=="hidraw", ATTRS{idVendor}=="1234", ATTRS{idProduct}=="5678", MODE="0660", GROUP="plugdev"
+
+# ---------------------------------------------------------------------------
+# Вариант 4: несколько HID-интерфейсов одного устройства.
+# Можно ограничить конкретным bInterfaceNumber (например, 0 или 1).
+# Значение bInterfaceNumber смотрите в lsusb -v / sysfs.
+# ---------------------------------------------------------------------------
+# SUBSYSTEM=="hidraw", ATTRS{idVendor}=="1234", ATTRS{idProduct}=="5678", ATTRS{bInterfaceNumber}=="00", SYMLINK+="my-hid-0"
+
+# ---------------------------------------------------------------------------
+# Вариант 5: доступ через libusb (/dev/bus/usb/...) вместо hidraw.
+# Нужен, если приложение само отсоединяет usbhid и делает claim интерфейса.
+# ---------------------------------------------------------------------------
+# SUBSYSTEM=="usb", ATTR{idVendor}=="1234", ATTR{idProduct}=="5678", TAG+="uaccess"
+
+# Проверка после применения:
+#   ls -l /dev/hidraw*
+#   ls -l /dev/my-hid
+#   udevadm info --query=all --name=/dev/hidraw0 | grep -E 'DEVPATH|DEVNAME|ID_|TAGS'
+#   getfacl /dev/hidraw0 2>/dev/null

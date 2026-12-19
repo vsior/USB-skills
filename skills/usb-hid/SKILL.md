@@ -1,0 +1,144 @@
+---
+name: usb-hid
+description: Use when working with USB HID devices end-to-end — requirements, MCU choice, HID descriptors (0x21), report descriptor, HID class requests (GET_REPORT, SET_REPORT, GET/SET_IDLE, GET/SET_PROTOCOL), HID firmware on AT89C5131/STM32/RP2040, HID enumeration, Linux hidraw/hidapi/libusb host tools, usbmon/hid-recorder debugging, or diagnosing HID device issues (descriptor errors, missing hidraw node, Permission denied, STALL/NAK, EPIPE/ETIMEDOUT, Report ID mismatch, boot vs report protocol). Covers keyboards, mice, consumer and vendor-defined HID reports.
+license: MIT
+metadata:
+  author: AI-USB-skills
+  version: 0.3.0
+---
+
+# USB HID: сквозной процесс создания и взаимодействия с устройством
+
+Скилл описывает полный путь USB-HID устройства: требования, выбор MCU, дескрипторы,
+report descriptor, прошивка, enumeration, host-часть на Linux, обмен отчётами и отладка.
+Материалы разбиты на справочники в `references/`; точка входа — этот файл.
+
+## Когда применять
+
+- Проектирование или разбор **HID report descriptor** (Usage Page/Usage, Collection,
+  Report Size/Count, Logical/Physical Min/Max, Input/Output/Feature, Report ID).
+- **Дескрипторы HID-устройства**: HID descriptor `0x21`, interface с `bInterfaceClass=0x03`,
+  полный configuration descriptor, `GET_DESCRIPTOR` `0x2100`/`0x2200`, строки.
+- **HID class requests**: `GET_REPORT`, `SET_REPORT`, `GET_IDLE`, `SET_IDLE`,
+  `GET_PROTOCOL`, `SET_PROTOCOL`; boot vs report protocol.
+- **Прошивка HID на MCU**: AT89C5131, C8051F320, AT90USB, STM32, RP2040 — EP0 state machine,
+  interrupt IN/OUT, обработка HID-запросов.
+- **Enumeration** HID-устройства и переход к обмену отчётами.
+- **Host Linux**: `lsusb -v`, `dmesg`, sysfs, `hidraw`, `hidapi`, `libusb`, `usbmon`,
+  Wireshark, `hid-recorder`/`hid-decode`/`usbhid-dump`, udev-правила.
+- **Отладка** HID: устройство не появилось, ошибка дескриптора, нет hidraw,
+  `Permission denied`, `EPIPE`/`ETIMEDOUT`, несовпадение длины отчёта, лишний Report ID,
+  STALL/NAK, неправильный `bInterval`, питание/remote wakeup.
+
+## Когда НЕ применять
+
+- Общие USB-дескрипторы (device/configuration/interface/string) без HID-специфики →
+  будущий скилл `usb-descriptors`.
+- Последовательность enumeration и стандартные запросы без HID-класса →
+  будущий скилл `usb-enumeration`.
+- Прошивка USB-периферии MCU вне HID-задачи (CDC, FTDI, DFU) → будущий скилл
+  `usb-firmware-mcu`.
+- Общая работа с USB из Linux user space вне HID (libusb/udev/usbmon для любого класса) →
+  будущий скилл `usb-linux-host`.
+- Протокол шины, пакеты, CRC, транзакции → будущий скилл `usb-bus-protocol`.
+
+## Маршрут end-to-end
+
+| # | Этап | Что сделать | Reference | Критерий готовности |
+|---|---|---|---|---|
+| 0 | Требования | Класс, boot/report, отчёты, Report ID, питание, VID/PID | [`end-to-end.md`](references/end-to-end.md) | Понятны поля и обмен |
+| 1 | Выбор MCU | USB device, 48 МГц, EP0, interrupt IN/OUT, память, программатор | [`end-to-end.md`](references/end-to-end.md), [`firmware-mcu.md`](references/firmware-mcu.md) | Платформа выбрана, есть datasheet |
+| 2 | Инструменты | Компилятор, прошиватель, `lsusb`, `hid-tools`, `usbmon` | [`end-to-end.md`](references/end-to-end.md) | Сборка и `lsusb` работают |
+| 3 | Дескрипторы | Device/Config/Interface/HID `0x21`/Endpoint/Strings | [`hid-descriptors.md`](references/hid-descriptors.md) | `wTotalLength`/`wDescriptorLength` согласованы |
+| 4 | Report descriptor | Usage, Collection, поля, Report ID | [`report-descriptor.md`](references/report-descriptor.md) | `hid-decode`/`hidrd` разбирает; размеры сходятся |
+| 5 | Прошивка | Тактирование, EP0, HID-запросы, interrupt EP | [`firmware-mcu.md`](references/firmware-mcu.md), [`hid-requests.md`](references/hid-requests.md) | Отвечает на стандартные и HID-запросы |
+| 6 | Enumeration | Reset, address, descriptors, `SET_CONFIGURATION`, `SET_IDLE` | [`end-to-end.md`](references/end-to-end.md), [`hid-requests.md`](references/hid-requests.md) | Нет STALL на штатных запросах |
+| 7 | Host Linux | `lsusb -v`, hidraw/hidapi/libusb, udev | [`linux-host.md`](references/linux-host.md) | Читается input-отчёт, hidraw создан |
+| 8 | Обмен отчётами | Interrupt IN/OUT, GET/SET_REPORT, feature | [`hid-requests.md`](references/hid-requests.md), [`linux-host.md`](references/linux-host.md) | Хост читает и отправляет отчёты |
+| 9 | Отладка/приёмка | `dmesg`, `usbmon`, `hid-recorder`, чек-лист | [`debugging.md`](references/debugging.md), [`end-to-end.md`](references/end-to-end.md) | Все пункты чек-листа закрыты |
+
+## Карта скилла
+
+### Справочники
+
+| Файл | Когда читать/использовать |
+|---|---|
+| [`references/end-to-end.md`](references/end-to-end.md) | Планирование этапов, выбор MCU, критерии перехода, приёмка |
+| [`references/hid-descriptors.md`](references/hid-descriptors.md) | HID descriptor `0x21`, полный configuration descriptor, hex-примеры, сверка `lsusb -v` |
+| [`references/report-descriptor.md`](references/report-descriptor.md) | Item'ы, примеры клавиатуры/мыши/consumer/vendor, разбор `hid-decode` |
+| [`references/hid-requests.md`](references/hid-requests.md) | Все HID class requests, boot/report, обработка в прошивке, libusb/hidraw |
+| [`references/firmware-mcu.md`](references/firmware-mcu.md) | Прошивка AT89C5131, регистры, enumeration state machine, обзор MCU |
+| [`references/linux-host.md`](references/linux-host.md) | `lsusb`, sysfs, hidraw/ioctl, hidapi, libusb, usbmon, hid-tools, udev, права доступа |
+| [`references/debugging.md`](references/debugging.md) | Диагностика HID на Linux: симптом → причина → исправление, дампы, setup-пакеты |
+
+### Шаблоны и примеры (`assets/`)
+
+Файлы можно копировать в проект как основу; константы — из `hid-common.h`.
+
+| Файл | Когда использовать |
+|---|---|
+| [`assets/hid-common.h`](assets/hid-common.h) | Именованные константы HID: классы/дескрипторы/запросы/Report Type/протоколы/Usage/префиксы item'ов |
+| [`assets/descriptors-keyboard.c`](assets/descriptors-keyboard.c) | Полный набор дескрипторов boot-клавиатуры (device/config/HID/endpoint/strings/report) |
+| [`assets/descriptors-mouse.c`](assets/descriptors-mouse.c) | Полный набор дескрипторов boot-мыши (3 кнопки + X/Y/Wheel) |
+| [`assets/descriptors-vendor.c`](assets/descriptors-vendor.c) | Vendor-defined HID (`0xFF00`) с Report ID и Input/Output/Feature |
+| [`assets/report-descriptor-keyboard.hex`](assets/report-descriptor-keyboard.hex) | Hex-байты report descriptor клавиатуры (совпадает с `descriptors-keyboard.c`) |
+| [`assets/report-descriptor-keyboard.hex.txt`](assets/report-descriptor-keyboard.hex.txt) | Построчный разбор hex-дескриптора клавиатуры |
+| [`assets/udev-rule-example.rules`](assets/udev-rule-example.rules) | Шаблон udev-правил для hidraw: `uaccess`, `SYMLINK`, `MODE/GROUP`, `usb` для libusb |
+| [`assets/hidraw-example.c`](assets/hidraw-example.c) | Минимальная host-утилита Linux на hidraw: info/descriptor, read, feature ioctl |
+| [`assets/libusb-hid-example.c`](assets/libusb-hid-example.c) | Минимальная утилита libusb-1.0: report descriptor, `SET_IDLE`, interrupt IN |
+
+### Скрипты проверки и разбора (`scripts/`)
+
+Все скрипты — POSIX `sh` (`set -eu`), только чтение/разбор, без изменения системы.
+
+| Скрипт | Когда использовать |
+|---|---|
+| [`scripts/hid-device-info.sh`](scripts/hid-device-info.sh) | Собрать сведения о HID на Linux по `VID:PID` или `/dev/hidrawN` (sysfs, lsusb, udevadm, dmesg) |
+| [`scripts/decode-report-descriptor.sh`](scripts/decode-report-descriptor.sh) | Разобрать report descriptor (hex/файл): `hid-decode`/`hidrd-convert` или встроенная сводка |
+| [`scripts/parse-usbmon-hid.sh`](scripts/parse-usbmon-hid.sh) | Выделить HID-запросы из дампа usbmon (0x21/0xA1, GET/SET_REPORT/IDLE/PROTOCOL, 0x2200) |
+| [`scripts/check-hid-descriptor.sh`](scripts/check-hid-descriptor.sh) | Проверить configuration descriptor HID: interface 0x03, HID 0x21, report 0x22, interrupt IN, длины |
+
+## Порядок действий
+
+1. **Определить ветку задачи** по входу:
+   - **Только дескриптор**: этап 3–4 → [`hid-descriptors.md`](references/hid-descriptors.md),
+     [`report-descriptor.md`](references/report-descriptor.md). Проверить `wDescriptorLength`,
+     `wTotalLength`, сумму бит, Report ID.
+   - **Прошивка**: этапы 1, 5–6 → [`firmware-mcu.md`](references/firmware-mcu.md),
+     [`end-to-end.md`](references/end-to-end.md). Сверить таблицы дескрипторов и обработчики
+     `SET_CONFIGURATION`/`SET_IDLE`/`GET_REPORT`.
+   - **Host-утилита Linux**: этап 7–8 → [`linux-host.md`](references/linux-host.md).
+     Выбрать hidraw / hidapi / libusb по таблице сравнения; настроить udev-права.
+   - **Отладка**: этап 9 → [`debugging.md`](references/debugging.md).
+     Собрать `lsusb -v`, `dmesg`, `usbmon`, `hid-recorder`; локализовать слой.
+   - **Полный цикл**: последовательно этапы 0–9 по таблице маршрута.
+2. Прочитать нужный reference целиком или найти нужный раздел по заголовкам файла.
+3. Для дескриптора — сверить Usage Page/Usage ID и `Report Size × Report Count = биты`.
+4. Для прошивки — проверить EP0 state machine, ZLP/STALL, interrupt EP, Report ID.
+5. Для host — проверить права, Report ID в буферах, отсутствие конфликта hidraw/libusb.
+6. Для отладки — пройти таблицу в [`debugging.md`](references/debugging.md) и чек-лист.
+7. Завершить проверкой результата ниже.
+
+## Проверка результата
+
+- [ ] Report descriptor: `bLength` item'ов корректен; `Collection`/`End Collection` сбалансированы;
+      суммарные биты Input/Output/Feature совпадают с буферами.
+- [ ] HID descriptor `0x21`: `bcdHID`, `bNumDescriptors`, `wDescriptorLength` = фактической длине.
+- [ ] Configuration: `wTotalLength` = сумме вложенных дескрипторов; `bInterfaceClass=0x03`.
+- [ ] Endpoint'ы: interrupt IN (и OUT при необходимости), `wMaxPacketSize` ≥ отчёта (+ Report ID),
+      `bInterval` осмыслен; boot/report protocol согласован.
+- [ ] Report ID одинаково трактуется дескриптором, прошивкой и host-утилитой.
+- [ ] Прошивка обрабатывает стандартные запросы и HID-запросы (или осознанно STALL);
+      неизвестные запросы не вешают устройство.
+- [ ] `lsusb -v -d VID:PID` показывает HID-дескриптор и endpoint'ы; `dmesg` без ошибок.
+- [ ] `/dev/hidrawN` создан, права настроены; input-отчёт читается, feature/output работает.
+- [ ] `usbmon`/`hid-recorder` подтверждают ожидаемые setup-пакеты и отсутствие лишних STALL.
+- [ ] Пройден чек-лист приёмки в [`debugging.md`](references/debugging.md) / [`end-to-end.md`](references/end-to-end.md).
+
+## Источники
+
+- Спецификации USB 2.0/3.x; USB HID 1.11/1.12; USB HID Usage Tables.
+- Документация ядра Linux: `Documentation/usb`, `Documentation/hid`, `hidraw`, `usbmon`, `usbhid`, udev/systemd.
+- Документация libusb 1.0, hidapi, hid-tools, usbhid-dump, usbutils.
+- Datasheet и errata конкретных MCU (AT89C5131, C8051F320/321, AT90USB, STM32, RP2040); официальные app notes MCU; TinyUSB, LUFA, HAL.
+- Datasheet/errata — приоритет при расхождении с общими описаниями.

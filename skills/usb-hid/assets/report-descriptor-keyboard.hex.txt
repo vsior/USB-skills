@@ -1,0 +1,44 @@
+# report-descriptor-keyboard.hex.txt — построчный разбор
+# report descriptor клавиатуры из report-descriptor-keyboard.hex (63 байта, 0x3F).
+# Совпадает с usb_hid_keyboard_report_desc в descriptors-keyboard.c.
+#
+# формат: hex-байты | размер item'а в байтах | расшифровка
+#
+05 01                | 2 | Usage Page (Generic Desktop)
+09 06                | 2 | Usage (Keyboard)
+A1 01                | 2 | Collection (Application)
+05 07                | 2 | Usage Page (Keyboard/Keypad)
+19 E0                | 2 | Usage Minimum (Left Control)
+29 E7                | 2 | Usage Maximum (Right GUI)
+15 00                | 2 | Logical Minimum (0)
+25 01                | 2 | Logical Maximum (1)
+75 01                | 2 | Report Size (1 бит)
+95 08                | 2 | Report Count (8)
+81 02                | 2 | Input (Data, Var, Abs) — 8 модификаторов
+95 01                | 2 | Report Count (1)
+75 08                | 2 | Report Size (8 бит)
+81 01                | 2 | Input (Constant, Array, Abs) — reserved byte
+05 08                | 2 | Usage Page (LED)
+19 01                | 2 | Usage Minimum (Num Lock)
+29 05                | 2 | Usage Maximum (Kana)
+95 05                | 2 | Report Count (5)
+75 01                | 2 | Report Size (1 бит)
+91 02                | 2 | Output (Data, Var, Abs) — 5 LED
+95 01                | 2 | Report Count (1)
+75 03                | 2 | Report Size (3 бита)
+91 01                | 2 | Output (Constant, Array, Abs) — padding до байта
+95 06                | 2 | Report Count (6)
+75 08                | 2 | Report Size (8 бит)
+15 00                | 2 | Logical Minimum (0)
+25 65                | 2 | Logical Maximum (101)
+05 07                | 2 | Usage Page (Keyboard/Keypad)
+19 00                | 2 | Usage Minimum (0)
+29 65                | 2 | Usage Maximum (101)
+81 00                | 2 | Input (Data, Array, Abs) — 6 keycodes
+C0                   | 1 | End Collection
+#
+# Итог по отчётам:
+#   Input:  8 бит + 8 бит + 6*8 бит = 64 бита = 8 байт
+#   Output: 5 бит + 3 бита = 8 бит = 1 байт
+#   Feature: нет
+#   Report ID не используется; отчёты на шине без лишнего байта ID.

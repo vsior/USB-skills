@@ -1,0 +1,34 @@
+# Артефакты сборки
+*.o
+*.obj
+*.a
+*.so
+*.elf
+*.hex
+# Исходные hex-ассеты скиллов (report descriptor и т.п.) — не артефакты сборки
+!skills/*/assets/*.hex
+*.bin
+*.s19
+*.map
+build/
+CMakeFiles/
+CMakeCache.txt
+
+# Редакторы / ОС
+.vscode/
+.idea/
+*.swp
+*~
+.DS_Store
+
+# Секреты
+.env
+.env.*
+*.key
+
+# Кэш Python / временные файлы
+__pycache__/
+*.pyc
+.pytest_cache/
+*.tmp
+*.log
