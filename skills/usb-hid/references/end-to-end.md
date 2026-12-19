@@ -2,8 +2,12 @@
 
 > Практический маршрут: выбор MCU → инструменты → дескрипторы → report descriptor →
 > прошивка → enumeration → инициализация на хосте → обмен отчётами → отладка и приёмка.
-> Включая платы без native USB (Arduino Nano v3.0/ATmega328PB): USB-UART мост — не HID,
-> V-USB low-speed HID — с аппаратной доработкой (см. [`arduino-nano-v3.md`](arduino-nano-v3.md)).
+> Включая платы с native USB FS на ATmega32U4 (Arduino Leonardo, Pro Micro 5V/16MHz и
+> 3.3V/8MHz, Teensy 2.0): встроенный USB 2.0 full-speed контроллер (DPRAM 1 КБ,
+> EP0 + EP1..EP6, PLL 48 МГц), стеки LUFA/Arduino USB core, загрузчик Caterina — см.
+> [`atmega32u4.md`](atmega32u4.md). И платы без native USB (Arduino Nano v3.0/ATmega328PB):
+> USB-UART мост — не HID, V-USB low-speed HID — с аппаратной доработкой (см.
+> [`arduino-nano-v3.md`](arduino-nano-v3.md)).
 
 ## 1. Карта этапов
 
@@ -35,7 +39,8 @@ datasheet/reference manual.
 |---|---|---|---|---|
 | **AT89C5131** | 80C52X2 до 40 МГц; внутренний генератор 32 МГц + ФАПЧ 48 МГц | USB 1.1/2.0 FS; EP0 32 байта FIFO; 6 программируемых EP: 1–3 по 32 байта, 4–5 64 байта ping-pong, 6 2×512 байт | 32 КБ flash, 256 Б RAM + 1 КБ XRAM, 4 КБ EEPROM (3 КБ загрузчик + 1 КБ данные), UART, SPI, PCA, 34 I/O | Классический 8-битный USB-MCU с подробной документацией на USB-модуль; удобен для отладки и обучения. Устаревший, 3,0–3,6 В, мало RAM |
 | **C8051F320 / C8051F321** | CIP-51 до 25 MIPS | USB 2.0 FS: SIE, FIFO 1 КБ, встроенный трансивер и регулятор 3 В / 100 мА | 16 КБ flash, 2304 Б RAM (1 КБ + 256 Б + 1 КБ USB FIFO), 25/21 I/O, JTAG | Меньше внешних компонентов, есть отладка JTAG; инструменты Keil/Cygnal IDE |
-| **AT90USB / ATmega32U4** | AVR (современные) | USB FS device, часто DFU-загрузчик | Flash/RAM зависят от модели; LUFA/ASF | AVR-микросхемы с USB-хабом (AT43320/321/324/355) — отдельные изделия; смотреть datasheet и LUFA |
+| **AT90USB** | AVR (современные) | USB FS device, часто DFU-загрузчик | Flash/RAM зависят от модели; LUFA/ASF | AVR-микросхемы с USB-хабом (AT43320/321/324/355) — отдельные изделия; смотреть datasheet и LUFA; не путать с ATmega32U4 |
+| **ATmega32U4 (Arduino Leonardo, Pro Micro 5V/16MHz, 3.3V/8MHz, Teensy 2.0)** | AVR 8-бит, 16 МГц (8 МГц у Pro Micro 3.3V) + PLL 48 МГц | USB 2.0 FS device: EP0 control + EP1..EP6, DPRAM 1 КБ, встроенный регулятор 3,3 В (`UHWCON.UVREGE`) | 32 КБ flash (включая загрузчик), 2,5 КБ SRAM, 1 КБ EEPROM; LUFA / Arduino USB core; загрузчик Caterina (Leonardo/Pro Micro) | Native USB FS HID: `bcdUSB 0x0200`, `wMaxPacketSize` до 64, `bInterval` 1..255; полноценный HID без стабилитронов/pull-up, нужен кварц для PLL; см. [`atmega32u4.md`](atmega32u4.md) |
 | **FTDI FT232BM / FT245BM / FT2232BM** | Готовый мост, прошивки нет | USB ↔ UART или USB ↔ FIFO | EEPROM с VID/PID/строками | Не HID-решение: класс устройства задан FTDI. Удобно для USB-UART/FIFO, но HID-дескрипторы так не получить |
 | **STM32** (F103/F0/G0/L4 и др.) | Cortex-M, 48 МГц USB от PLL | USB FS device (на части — OTG FS/HS), выделенная USB RAM, EP0 + программируемые EP | Зависит от модели | HAL/LL USB Device, TinyUSB; DFU в system memory. Смотреть datasheet, RM и AN по USB |
 | **RP2040** | Dual Cortex-M0+, USB PLL 48 МГц | USB 1.1 FS device/host, встроенный PHY | 264 КБ SRAM, внешняя flash | TinyUSB (HID class), загрузка UF2 через BOOTSEL; смотреть RP2040 datasheet, раздел USB |
@@ -57,8 +62,9 @@ datasheet/reference manual.
 | Группа | Инструменты | Назначение |
 |---|---|---|
 | Сборка | Keil C51, SDCC, avr-gcc, arm-none-eabi-gcc, Clang/LLVM | Компиляция прошивки; для C — `stdint.h` и именованные константы |
-| Прошивка | HBL/FLIP (AT89C5131), DFU (STM32, AT90USB), UF2 (RP2040), JTAG/SWD; `avr-gcc`/`avrdude` для ATmega328PB | Запись и сброс; запускать только с подтверждения пользователя |
+| Прошивка | HBL/FLIP (AT89C5131), DFU (STM32, AT90USB), UF2 (RP2040), JTAG/SWD; `avr-gcc`/`avrdude` для ATmega328PB и ATmega32U4 | Запись и сброс; запускать только с подтверждения пользователя |
 | V-USB / Arduino Nano | V-USB (исходники `usbdrv/`), `avr-gcc`/`avrdude`, [`check-arduino-nano-hid.sh`](../scripts/check-arduino-nano-hid.sh) | HID low-speed на ATmega328PB: диагностика моста/HID, сборка и прошивка только с подтверждения пользователя |
+| ATmega32U4 / native USB | LUFA или Arduino USB core, `avr-gcc -mmcu=atmega32u4`/`avrdude`, `avrdude -c avr109 -p m32u4`, [`check-atmega32u4-hid.sh`](../scripts/check-atmega32u4-hid.sh) | Native USB FS HID: PLL/`UVREGE`, Caterina (двойной сброс, `/dev/ttyACM*`), диагностика `speed=12`/`bInterfaceClass=03`; прошивка только с подтверждения пользователя |
 | Дескрипторы | HID Descriptor Tool (USB-IF), `hidrd`, `hid-tools` (`hid-decode`) | Генерация и разбор report descriptor |
 | Хост Linux | `lsusb -v`, `dmesg`, `/dev/hidraw*`, `usbhid-dump`, `hid-recorder`, libusb | Проверка дескрипторов, чтение отчётов, управляющие запросы |
 | Шина | `usbmon` + Wireshark, анализатор USB | Дамп транзакций, поиск STALL/NAK и ошибок длины |
@@ -101,7 +107,8 @@ datasheet/reference manual.
 | Прикладная логика | `app.c` | Кнопки/датчики/энкодер → буфер отчёта |
 | V-USB (ATmega328PB) | `usbdrv/`, `usbconfig.h`, `usbFunctionSetup`, `usbFunctionWrite`, `usbSetInterrupt`, `usbPoll` | HID low-speed, control+interrupt, `usbPoll` без блокировок |
 
-Минимальный поток:
+Минимальный поток (ATmega32U4: дополнительно PLL 48 МГц, `UHWCON.UVREGE`, `UDCON` attach,
+`USB_GEN_vect`/`USB_COM_vect` — см. [`atmega32u4.md`](atmega32u4.md)):
 
 1. `usb_init()` — включить USB-модуль, сбросить/подключить устройство, настроить EP0, разрешить прерывания.
 2. Основной цикл ждёт флаг `RXSETUP`/прерывание EP0 и вызывает `usb_enumeration_process()`.
@@ -178,12 +185,13 @@ NAK на interrupt IN, а не STALL.
 
 | Симптом | Где смотреть | Вероятная причина | Что исправить |
 |---|---|---|---|
-| Устройство не появляется в `lsusb` | `dmesg`, `usbmon` | Нет 48 МГц, не включён USB-модуль, неверная полярность D+/D− | Проверить тактирование, `USBE`/`PULLUP`, reset |
-| `device descriptor read/64, error -71` | `dmesg`, usbmon | Ошибка CRC/таймаут EP0, неверный `bMaxPacketSize0` | Сверить FIFO EP0, обработку SETUP, DIR/TXRDY |
+| Устройство не появляется в `lsusb` | `dmesg`, `usbmon` | Нет 48 МГц, не включён USB-модуль, неверная полярность D+/D− | Проверить тактирование, `USBE`/`PULLUP`, reset; у ATmega32U4 — PLL/`UVREGE`/`FRZCLK`/`UDCON` |
+| `device descriptor read/64, error -71` | `dmesg`, usbmon | Ошибка CRC/таймаут EP0, неверный `bMaxPacketSize0` | Сверить FIFO EP0, обработку SETUP, DIR/TXRDY; у ATmega32U4 — PLL/`UVREGE`/`USBE`/кварц 8 vs 16 МГц |
 | STALL на `GET_DESCRIPTOR` | usbmon | Неизвестный тип дескриптора, неверный `wValue`/`wIndex` | Добавить обработку `HID`/`REPORT`, проверить `bmRequestType` |
 | `lsusb -v` показывает неверную длину | `lsusb -v` | `wDescriptorLength`/`wTotalLength` не совпадают | Пересчитать длины, проверить little-endian |
 | HID-узел не создаётся | `dmesg` | Нет interrupt IN, неверный класс/подкласс, ошибка report descriptor | Проверить `bInterfaceClass=0x03`, endpoint, `hid-decode` |
 | Плата Arduino Nano видна как CH340/FT232/CP210x, hidraw нет | USB-UART мост, не HID | `lsusb -v`, `dmesg` (`ch341`/`ftdi_sio`/`cp210x`), `speed` в sysfs | Для HID нужна доработка V-USB или плата с native USB; см. [`arduino-nano-v3.md`](arduino-nano-v3.md) |
+| ATmega32U4: устройство full-speed, но HID не создаётся / `speed=1.5` | `lsusb -v`, sysfs `speed`, `dmesg` | Неверный дескриптор/класс или это не native USB (V-USB/мост) | Для native FS: `speed=12`, `bInterfaceClass=03`; см. [`atmega32u4.md`](atmega32u4.md) |
 | Отчёт не приходит | usbmon, hidraw | Не выставлен `TXRDY`, не разрешено прерывание EP, неверный `bInterval` | Проверить флаги EP и заполнение FIFO |
 | Хост шлёт STALL/ошибку на `SET_IDLE` | usbmon | Запрос не реализован | Реализовать `SET_IDLE`/`GET_IDLE` или осознанно STALL |
 | Данные «сдвинуты» | hidraw, Wireshark | Не учтён байт Report ID | Добавить ID первым байтом и в `wMaxPacketSize` |
@@ -202,6 +210,9 @@ NAK на interrupt IN, а не STALL.
 - [ ] Дамп usbmon подтверждает отсутствие лишних STALL/ошибок.
 - [ ] Для V-USB: `bcdUSB 0x0110`, `bMaxPacketSize0 8`, `wMaxPacketSize ≤ 8`, `bInterval`
       low-speed, `usbPoll` в цикле, `SET_REPORT` (LED) обработан.
+- [ ] Для ATmega32U4: `speed=12`, `bcdUSB 0x0200`, `bInterfaceClass=0x03`, HID `0x21`,
+      `wMaxPacketSize ≤ 64`, `bInterval` 1..255, `hidraw` создан; PLL/`UVREGE`/`UDCON`
+      проверены, загрузчик Caterina или загрузчик клона идентифицирован.
 - [ ] Зафиксированы VID/PID, версия и способ прошивки.
 
 ## 11. Источники
@@ -209,10 +220,10 @@ NAK на interrupt IN, а не STALL.
 - Спецификации USB 2.0/3.x (дескрипторы, протокол, стандартные запросы), USB HID 1.11/1.12, USB HID Usage Tables.
 - Документация ядра Linux: `Documentation/usb`, `Documentation/hid`, `hidraw`, `usbmon`, `usbhid`, udev/systemd.
 - Документация libusb 1.0, hidapi, hid-tools, usbhid-dump, usbutils.
-- Datasheet и errata конкретных MCU (AT89C5131, C8051F320/321, AT90USB, STM32, RP2040, ATmega328PB); официальные app notes MCU; TinyUSB, LUFA, HAL.
-- Документация V-USB (Objective Development); схема Arduino Nano v3.0 конкретного производителя; datasheet CH340/FT232/CP210x/PL2303.
+- Datasheet и errata конкретных MCU (AT89C5131, C8051F320/321, AT90USB, ATmega32U4, STM32, RP2040, ATmega328PB); официальные app notes MCU; TinyUSB, LUFA, Arduino USB core, HAL; документация Caterina.
+- Документация V-USB (Objective Development); схемы Arduino Nano v3.0, Arduino Leonardo, Pro Micro 5V/16MHz и 3.3V/8MHz, Teensy 2.0; datasheet CH340/FT232/CP210x/PL2303.
 - Datasheet/errata — приоритет при расхождении с общими описаниями.
 - Смежные файлы скилла: [`hid-descriptors.md`](hid-descriptors.md),
   [`report-descriptor.md`](report-descriptor.md), [`hid-requests.md`](hid-requests.md),
   [`firmware-mcu.md`](firmware-mcu.md), [`arduino-nano-v3.md`](arduino-nano-v3.md),
-  [`SKILL.md`](../SKILL.md).
+  [`atmega32u4.md`](atmega32u4.md), [`SKILL.md`](../SKILL.md).

@@ -4,6 +4,7 @@
 > `usbmon`, `hid-recorder`, `usbhid-dump`), чтение setup-пакетов и чек-лист.
 > Методы доступа — в [`linux-host.md`](linux-host.md), протокол запросов — в
 > [`hid-requests.md`](hid-requests.md), дескрипторы — в [`hid-descriptors.md`](hid-descriptors.md).
+> Особенности ATmega32U4 (native USB FS, PLL, Caterina) — в [`atmega32u4.md`](atmega32u4.md).
 
 ## 1. Порядок локализации
 
@@ -46,6 +47,10 @@
 | Устройство не отвечает после ZLP/короткого пакета | Неверная обработка `wLength`/ZLP на EP0, не завершён status stage | `usbmon`: data stage без status | Проверить: при `wLength > данных` — отдать данные и ZLP/status; при кратности `bMaxPacketSize0` — ZLP |
 | Питание/remote wakeup: устройство пропадает или не будит хост | Превышен ток, неверный `bMaxPower`/`bmAttributes`, нет обработки suspend/resume | `lsusb -v`, `dmesg` (`power`), токоизмерение | `bMaxPower` ≥ реального тока; remote wakeup объявить и реализовать; корректно обрабатывать suspend/resume |
 | Плата Arduino Nano видна как CH340/FT232/CP210x, hidraw нет | USB-UART мост, не HID | `lsusb -v`, `dmesg` (`ch341`/`ftdi_sio`/`cp210x`), `speed` в sysfs | Для HID нужна доработка V-USB или плата с native USB; см. [`arduino-nano-v3.md`](arduino-nano-v3.md) |
+| `speed=1.5` при ожидании ATmega32U4 | Устройство low-speed (V-USB/ATmega328PB) или USB-UART мост, а не native FS | `cat /sys/bus/usb/devices/*/speed`, `lsusb -v` (`bcdUSB`, VID/PID), схема | Для ATmega32U4 ожидается `speed=12` и `bcdUSB 0x0200`; проверить плату/загрузчик/стек; см. [`atmega32u4.md`](atmega32u4.md) |
+| `device descriptor read/64, error -71` (ATmega32U4) | Не включены/не настроены PLL, `UHWCON.UVREGE`, `USBCON.USBE`/`FRZCLK`, неверный кварц 8 vs 16 МГц, неверный `F_CPU` | `lsusb -v`, `dmesg`, `usbmon`; проверить `PLLCSR` (`PINDIV`, `PLLE`, `PLOCK`), снятие `FRZCLK`, `UDCON` attach, кварц | Последовательность PLL/`UVREGE`/`USBE`/`PLOCK`/`FRZCLK`, `F_CPU` по кварцу, `bMaxPacketSize0`; см. [`atmega32u4.md`](atmega32u4.md) |
+| ATmega32U4: `lsusb` видит устройство, но нет `/dev/hidrawN` | `bInterfaceClass ≠ 0x03`, `usbhid` не привязан, ошибка report descriptor, нет interrupt IN | `lsusb -v`, `dmesg` (`hid-generic`, `usbhid`), `readlink /sys/bus/usb/devices/.../driver`, `hid-decode` | Проверить `bInterfaceClass=0x03`, HID descriptor `0x21`, endpoint `0x81`, report descriptor; см. [`atmega32u4.md`](atmega32u4.md) |
+| Caterina не входит в загрузчик (Leonardo/Pro Micro) | Не выполнен двойной сброс, истекло окно (~8 с), у клона другой загрузчик | `dmesg` (`cdc_acm`, `ttyACM`), `/dev/ttyACM*`, `lsusb -v` (VID/PID загрузчика) | Двойной сброс, окно ~8 с, `avrdude -c avr109 -p m32u4 -P /dev/ttyACM*`; VID/PID загрузчика с оговоркой; у клона — его загрузчик (DFU/собственный); см. [`atmega32u4.md`](atmega32u4.md) |
 | `usbmon` пуст / `Permission denied` | `usbmon` не загружен, debugfs не смонтирован, нет root | `lsmod \| grep usbmon`, `mount \| grep debugfs` | `sudo modprobe usbmon`, `sudo mount -t debugfs none /sys/kernel/debug`, запуск с `sudo` |
 | `hid-recorder`/`usbhid-dump` не видят устройство | Нет прав, неверный VID:PID/интерфейс, `usbhid` отсоединён | `lsusb -t`, `id`, `dmesg` | Запуск с `sudo`, проверить VID:PID и номер интерфейса, вернуть `usbhid` |
 
@@ -135,10 +140,10 @@ Setup-пакет — 8 байт: `bmRequestType bRequest wValue(L) wValue(H) wIn
 - Документация ядра Linux: `Documentation/usb`, `Documentation/hid`, `hidraw`, `usbmon`, `usbhid`, `dmesg`, `usbutils`.
 - USB 2.0/3.x, USB HID 1.11/1.12, USB HID Usage Tables.
 - Документация libusb 1.0, hidapi, hid-tools, usbhid-dump.
-- Datasheet и errata конкретных MCU (AT89C5131, C8051F320/321, AT90USB, STM32, RP2040, ATmega328PB); официальные app notes MCU.
-- Документация V-USB (Objective Development); схема Arduino Nano v3.0; datasheet CH340/FT232/CP210x.
+- Datasheet и errata конкретных MCU (AT89C5131, C8051F320/321, AT90USB, ATmega32U4, STM32, RP2040, ATmega328PB); официальные app notes MCU.
+- Документация V-USB (Objective Development); схемы Arduino Nano v3.0, Arduino Leonardo, Pro Micro 5V/16MHz и 3.3V/8MHz, Teensy 2.0; datasheet CH340/FT232/CP210x; документация Caterina.
 - udev/systemd (`udevadm`).
 - Смежные файлы: [`linux-host.md`](linux-host.md), [`hid-requests.md`](hid-requests.md),
   [`hid-descriptors.md`](hid-descriptors.md), [`report-descriptor.md`](report-descriptor.md),
   [`firmware-mcu.md`](firmware-mcu.md), [`arduino-nano-v3.md`](arduino-nano-v3.md),
-  [`end-to-end.md`](end-to-end.md).
+  [`atmega32u4.md`](atmega32u4.md), [`end-to-end.md`](end-to-end.md).

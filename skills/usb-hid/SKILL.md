@@ -1,10 +1,10 @@
 ---
 name: usb-hid
-description: Use when working with USB HID devices end-to-end — requirements, MCU choice, HID descriptors (0x21), report descriptor, HID class requests (GET_REPORT, SET_REPORT, GET/SET_IDLE, GET/SET_PROTOCOL), HID firmware on AT89C5131/STM32/RP2040, HID enumeration, Linux hidraw/hidapi/libusb host tools, usbmon/hid-recorder debugging, or diagnosing HID device issues (descriptor errors, missing hidraw node, Permission denied, STALL/NAK, EPIPE/ETIMEDOUT, Report ID mismatch, boot vs report protocol). Also covers Arduino Nano v3.0 / ATmega328PB boards without native USB, V-USB low-speed HID, and USB-UART bridges (CH340/FT232/CP210x, virtual COM port / CDC ACM — not HID). Covers keyboards, mice, consumer and vendor-defined HID reports.
+description: Use when working with USB HID devices end-to-end — requirements, MCU choice, HID descriptors (0x21), report descriptor, HID class requests (GET_REPORT, SET_REPORT, GET/SET_IDLE, GET/SET_PROTOCOL), HID firmware on AT89C5131/STM32/RP2040, HID enumeration, Linux hidraw/hidapi/libusb host tools, usbmon/hid-recorder debugging, or diagnosing HID device issues (descriptor errors, missing hidraw node, Permission denied, STALL/NAK, EPIPE/ETIMEDOUT, Report ID mismatch, boot vs report protocol). Also covers native USB full-speed HID on ATmega32U4 boards (Arduino Leonardo, Pro Micro 5V/16MHz and 3.3V/8MHz, Teensy 2.0), LUFA/Arduino USB stacks, Caterina bootloader, Arduino Nano v3.0 / ATmega328PB boards without native USB, V-USB low-speed HID, and USB-UART bridges (CH340/FT232/CP210x, virtual COM port / CDC ACM — not HID). Covers keyboards, mice, consumer and vendor-defined HID reports.
 license: MIT
 metadata:
   author: vsior
-  version: 0.4.0
+  version: 0.5.0
 ---
 
 # USB HID: сквозной процесс создания и взаимодействия с устройством
@@ -21,8 +21,11 @@ report descriptor, прошивка, enumeration, host-часть на Linux, о
   полный configuration descriptor, `GET_DESCRIPTOR` `0x2100`/`0x2200`, строки.
 - **HID class requests**: `GET_REPORT`, `SET_REPORT`, `GET_IDLE`, `SET_IDLE`,
   `GET_PROTOCOL`, `SET_PROTOCOL`; boot vs report protocol.
-- **Прошивка HID на MCU**: AT89C5131, C8051F320, AT90USB, STM32, RP2040 — EP0 state machine,
-  interrupt IN/OUT, обработка HID-запросов.
+- **Прошивка HID на MCU**: AT89C5131, C8051F320, AT90USB, STM32, RP2040, ATmega32U4 — EP0
+  state machine, interrupt IN/OUT, обработка HID-запросов.
+- **ATmega32U4 / Arduino Leonardo / Pro Micro / Teensy 2.0**: native USB 2.0 full-speed HID
+  (DPRAM 1 КБ, EP0 + EP1..EP6, PLL 48 МГц), стеки LUFA/Arduino USB core, PLL/fuse,
+  загрузчик Caterina, дескрипторы и диагностика.
 - **Платы без аппаратного USB**: Arduino Nano v3.0 / ATmega328PB — разобраться, что
   USB-UART мост не даёт HID, и выбрать V-USB (low-speed) или плату с native USB.
 - **Enumeration** HID-устройства и переход к обмену отчётами.
@@ -37,6 +40,12 @@ report descriptor, прошивка, enumeration, host-часть на Linux, о
 - Чистый USB-UART/CDC ACM без HID-задачи (в т.ч. мосты CH340/FT232/CP210x) — не HID;
   см. [`references/arduino-nano-v3.md`](references/arduino-nano-v3.md), будущий `usb-cdc`.
   Аппаратная доработка/пайка под V-USB — только с явным подтверждением пользователя.
+- ATmega328PB/V-USB low-speed — это [`references/arduino-nano-v3.md`](references/arduino-nano-v3.md),
+  а не native USB; ATmega32U4 без HID (CDC ACM, DFU, загрузчик Caterina) —
+  будущие `usb-cdc`/`usb-firmware-mcu`.
+- TinyUSB для AVR/ATmega32U4 — не поддерживается; для ATmega32U4 см.
+  [`references/atmega32u4.md`](references/atmega32u4.md) (LUFA, Arduino USB core,
+  собственный регистровый стек).
 - Общие USB-дескрипторы (device/configuration/interface/string) без HID-специфики →
   будущий скилл `usb-descriptors`.
 - Последовательность enumeration и стандартные запросы без HID-класса →
@@ -52,7 +61,7 @@ report descriptor, прошивка, enumeration, host-часть на Linux, о
 | # | Этап | Что сделать | Reference | Критерий готовности |
 |---|---|---|---|---|
 | 0 | Требования | Класс, boot/report, отчёты, Report ID, питание, VID/PID | [`end-to-end.md`](references/end-to-end.md) | Понятны поля и обмен |
-| 1 | Выбор MCU | USB device, 48 МГц, EP0, interrupt IN/OUT, память, программатор; если у MCU нет USB device — проверить USB-UART мост и вариант V-USB/CDC | [`end-to-end.md`](references/end-to-end.md), [`firmware-mcu.md`](references/firmware-mcu.md), [`arduino-nano-v3.md`](references/arduino-nano-v3.md) | Платформа выбрана, есть datasheet |
+| 1 | Выбор MCU | USB device, 48 МГц, EP0, interrupt IN/OUT, память, программатор; если у MCU нет USB device — проверить USB-UART мост и вариант V-USB/CDC; для ATmega32U4 — native USB FS с PLL | [`end-to-end.md`](references/end-to-end.md), [`firmware-mcu.md`](references/firmware-mcu.md), [`arduino-nano-v3.md`](references/arduino-nano-v3.md), [`atmega32u4.md`](references/atmega32u4.md) | Платформа выбрана, есть datasheet |
 | 2 | Инструменты | Компилятор, прошиватель, `lsusb`, `hid-tools`, `usbmon` | [`end-to-end.md`](references/end-to-end.md) | Сборка и `lsusb` работают |
 | 3 | Дескрипторы | Device/Config/Interface/HID `0x21`/Endpoint/Strings | [`hid-descriptors.md`](references/hid-descriptors.md) | `wTotalLength`/`wDescriptorLength` согласованы |
 | 4 | Report descriptor | Usage, Collection, поля, Report ID | [`report-descriptor.md`](references/report-descriptor.md) | `hid-decode`/`hidrd` разбирает; размеры сходятся |
@@ -69,6 +78,7 @@ report descriptor, прошивка, enumeration, host-часть на Linux, о
 | Файл | Когда читать/использовать |
 |---|---|
 | [`references/end-to-end.md`](references/end-to-end.md) | Планирование этапов, выбор MCU, критерии перехода, приёмка |
+| [`references/atmega32u4.md`](references/atmega32u4.md) | ATmega32U4: native USB FS HID, Leonardo/Pro Micro/Teensy, LUFA/Arduino, PLL/fuse/Caterina, дескрипторы, диагностика |
 | [`references/arduino-nano-v3.md`](references/arduino-nano-v3.md) | Arduino Nano v3.0/ATmega328PB: USB-UART vs V-USB, схема, fuse, HID-запросы, low-speed |
 | [`references/hid-descriptors.md`](references/hid-descriptors.md) | HID descriptor `0x21`, полный configuration descriptor, hex-примеры, сверка `lsusb -v` |
 | [`references/report-descriptor.md`](references/report-descriptor.md) | Item'ы, примеры клавиатуры/мыши/consumer/vendor, разбор `hid-decode` |
@@ -94,6 +104,9 @@ report descriptor, прошивка, enumeration, host-часть на Linux, о
 | [`assets/libusb-hid-example.c`](assets/libusb-hid-example.c) | Минимальная утилита libusb-1.0: report descriptor, `SET_IDLE`, interrupt IN |
 | [`assets/v-usb-usbconfig-nano.h`](assets/v-usb-usbconfig-nano.h) | Пример `usbconfig.h` для ATmega328PB (16 МГц, HID low-speed): пины PD2/PD4, VID/PID TODO, INT0 |
 | [`assets/v-usb-hid-nano-example.c`](assets/v-usb-hid-nano-example.c) | Скелет V-USB HID (boot-клавиатура) для ATmega328PB: `usbFunctionSetup`, `usbFunctionWrite`, `usbSetInterrupt`, `usbPoll` |
+| [`assets/atmega32u4-usb-config.h`](assets/atmega32u4-usb-config.h) | Константы ATmega32U4: размеры EP (EP0/64), биты `UHWCON`/`USBCON`/`PLLCSR`/`UDCON`, `F_CPU`, VID/PID TODO, PLL 16/8 МГц |
+| [`assets/atmega32u4-descriptors.h`](assets/atmega32u4-descriptors.h) | Оригинальные дескрипторы boot-клавиатуры для ATmega32U4 (USB 2.0 FS, HID 0x21, report 63 байта, EP 0x81) + `usb_descriptor_set_t` |
+| [`assets/atmega32u4-hid-example.c`](assets/atmega32u4-hid-example.c) | Скелет прошивки ATmega32U4: PLL/`UVREGE`/`FRZCLK`, attach/detach через `UDCON`, HID-запросы, interrupt IN 8 байт, LED через `SET_REPORT` |
 
 ### Скрипты проверки и разбора (`scripts/`)
 
@@ -106,6 +119,7 @@ report descriptor, прошивка, enumeration, host-часть на Linux, о
 | [`scripts/parse-usbmon-hid.sh`](scripts/parse-usbmon-hid.sh) | Выделить HID-запросы из дампа usbmon (0x21/0xA1, GET/SET_REPORT/IDLE/PROTOCOL, 0x2200) |
 | [`scripts/check-hid-descriptor.sh`](scripts/check-hid-descriptor.sh) | Проверить configuration descriptor HID: interface 0x03, HID 0x21, report 0x22, interrupt IN, длины |
 | [`scripts/check-arduino-nano-hid.sh`](scripts/check-arduino-nano-hid.sh) | Диагностика Arduino Nano v3.0/ATmega328PB на Linux: USB-UART мост vs HID/V-USB low-speed (sysfs, lsusb, hidraw, dmesg) |
+| [`scripts/check-atmega32u4-hid.sh`](scripts/check-atmega32u4-hid.sh) | Диагностика ATmega32U4/native USB FS HID на Linux: `speed=12`, `bInterfaceClass=03`, `lsusb -v`, hidraw, ttyACM/ttyUSB, dmesg, udevadm |
 
 ## Порядок действий
 
@@ -123,6 +137,10 @@ report descriptor, прошивка, enumeration, host-часть на Linux, о
      [`check-arduino-nano-hid.sh`](scripts/check-arduino-nano-hid.sh), определить
      USB-UART мост и вариант (USB-UART/CDC, V-USB или плата с native USB);
      этапы 1, 5–6.
+   - **ATmega32U4 / Leonardo / Pro Micro / native USB HID**: прочитать
+     [`atmega32u4.md`](references/atmega32u4.md), запустить
+     [`check-atmega32u4-hid.sh`](scripts/check-atmega32u4-hid.sh), учесть native USB FS
+     (PLL, `UVREGE`, загрузчик Caterina), этапы 1, 3–6.
    - **Отладка**: этап 9 → [`debugging.md`](references/debugging.md).
      Собрать `lsusb -v`, `dmesg`, `usbmon`, `hid-recorder`; локализовать слой.
    - **Полный цикл**: последовательно этапы 0–9 по таблице маршрута.
@@ -151,6 +169,10 @@ report descriptor, прошивка, enumeration, host-часть на Linux, о
       при V-USB — low-speed (`bcdUSB 1.10`, `bMaxPacketSize0 8`, `wMaxPacketSize ≤ 8`,
       `bInterval` low-speed), нет конфликта с мостом, `usbPoll` в цикле, HID-запросы и
       `SET_REPORT` (LED) обработаны.
+- [ ] Для ATmega32U4: native USB FS (`speed=12`, `bcdUSB 0x0200`), `bInterfaceClass=0x03`,
+      HID `0x21`, `wMaxPacketSize ≤ 64`, `bInterval` 1–255 (типично 1–10), `hidraw` создан;
+      PLL/`UVREGE`/attach проверены, загрузчик Caterina (двойной сброс, `/dev/ttyACM*`,
+      `avrdude -c avr109`) или загрузчик клона идентифицирован.
 - [ ] Пройден чек-лист приёмки в [`debugging.md`](references/debugging.md) / [`end-to-end.md`](references/end-to-end.md).
 
 ## Источники
@@ -158,6 +180,7 @@ report descriptor, прошивка, enumeration, host-часть на Linux, о
 - Спецификации USB 2.0/3.x; USB HID 1.11/1.12; USB HID Usage Tables.
 - Документация ядра Linux: `Documentation/usb`, `Documentation/hid`, `hidraw`, `usbmon`, `usbhid`, udev/systemd.
 - Документация libusb 1.0, hidapi, hid-tools, usbhid-dump, usbutils.
-- Datasheet и errata конкретных MCU (AT89C5131, C8051F320/321, AT90USB, STM32, RP2040); официальные app notes MCU; TinyUSB, LUFA, HAL.
+- Datasheet и errata конкретных MCU (AT89C5131, C8051F320/321, AT90USB, STM32, RP2040, ATmega32U4); официальные app notes MCU; TinyUSB, LUFA, HAL.
+- Datasheet ATmega32U4 (Microchip), errata ATmega32U4, документация LUFA и Arduino USB core, документация Caterina, схемы Arduino Leonardo и Pro Micro 5V/16MHz, 3.3V/8MHz, Teensy 2.0.
 - Datasheet ATmega328PB (Microchip), документация V-USB (Objective Development), схема Arduino Nano v3.0 конкретного производителя, datasheet CH340/FT232/CP210x.
 - Datasheet/errata — приоритет при расхождении с общими описаниями.

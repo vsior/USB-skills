@@ -2,7 +2,8 @@
 
 > Практический конспект по прошивке USB-HID: регистры, инициализация, EP0 state machine,
 > дескрипторы, interrupt endpoints и HID-запросы. Основной пример — AT89C5131,
-> затем обзор C8051F320, AT90USB, STM32, RP2040 и ATmega328PB (Arduino Nano v3.0, V-USB).
+> затем обзор C8051F320, AT90USB, ATmega32U4 (native USB FS), STM32, RP2040 и
+> ATmega328PB (Arduino Nano v3.0, V-USB).
 
 ## 1. Выбор MCU и USB-периферии
 
@@ -22,16 +23,35 @@
 EP4–5 2×64 байта ping-pong, EP6 2×512 байт ping-pong, питание ядра 3,0–3,6 В,
 питание USB-модуля 3,6–5,5 В (в первой версии чипа — недоступно).
 
+ATmega32U4 (по datasheet Microchip): AVR 8-бит до 16 МГц, 32 КБ flash (включая
+загрузчик), 2,5 КБ SRAM, 1 КБ EEPROM, встроенный USB 2.0 full-speed device:
+DPRAM 1 КБ, EP0 control + EP1..EP6, встроенная PLL 48 МГц, внутренний USB-регулятор
+3,3 В (`UHWCON.UVREGE`), корпус TQFP-44/QFN-44. Подробнее — в
+[`atmega32u4.md`](atmega32u4.md).
+
 ## 2. Тактирование и старт
 
 | Платформа | Источник 48 МГц | Замечания |
 |---|---|---|
 | ATmega328PB (Arduino Nano v3.0) | Не применимо (V-USB low-speed; внешний кварц 16 МГц) | Нет аппаратного USB; `USB_CFG_CLOCK_KHZ 16000`; USB-UART мост — не HID; см. [`arduino-nano-v3.md`](arduino-nano-v3.md) |
+| ATmega32U4 | Внешний кварц 16 МГц (или 8 МГц) + PLL 48 МГц | `UHWCON.UVREGE`, `USBCON.USBE`/`FRZCLK`/`OTGPADE`, `PLLCSR` (`PINDIV`, `PLLE`, `PLOCK`), `UDCON`; 16 МГц → `PINDIV`, 8 МГц — иначе (сверить datasheet); см. [`atmega32u4.md`](atmega32u4.md) |
 | AT89C5131 | Внутренний генератор 32 МГц + ФАПЧ | `USBCON.SUSPCLK` останавливает 48 МГц в suspend; после reset `USBCON=0` |
 | C8051F320 | Внутренний осциллятор + USB clock recovery | Нужна настройка `CLKSEL`/`OSCICN` и включение USB-модуля по datasheet |
-| AT90USB | Внешний кварц 8/16 МГц + PLL | Настройка `PLLCSR`, `PLLEN` |
+| AT90USB | Внешний кварц 8/16 МГц + PLL | Настройка `PLLCSR`, `PLLEN` (не путать с ATmega32U4) |
 | STM32 | HSE/HSI + PLL → 48 МГц на USB | Точность HSI может быть недостаточна; обычно внешний кварц |
 | RP2040 | USB PLL 48 МГц (внутренний) | Настраивается SDK; USB встроенный PHY |
+
+Порядок запуска USB на ATmega32U4 (сверить datasheet §PLL и USB controller, errata):
+
+1. `UHWCON.UVREGE` — включить внутренний USB-регулятор 3,3 В (если он используется
+   по схеме; при внешнем LDO — по схеме/стеку).
+2. `USBCON |= USBE | FRZCLK` — включить USB-контроллер и заморозить тактирование.
+3. `PLLCSR`: выставить `PINDIV` для 16 МГц (для 8 МГц — иная настройка) и `PLLE`.
+4. Дождаться `PLLCSR.PLOCK` (захват PLL 48 МГц); предусмотреть таймаут ожидания.
+5. Снять `USBCON.FRZCLK`.
+6. `UDCON`: detach/attach (0 — подключение); после attach хост выполнит bus reset.
+7. Настроить EP0 (control, до 64 байт), разрешить прерывания
+   (`USB_GEN_vect`, `USB_COM_vect`), обработать enumeration.
 
 Порядок инициализации на примере AT89C5131:
 
@@ -200,12 +220,35 @@ EP4–5 2×64 байта ping-pong, EP6 2×512 байт ping-pong, питани�
   (USBXpress/HID); регистры и порядок инициализации смотреть в datasheet и
   официальных app notes.
 
-### AT90USB / ATmega32U4
+### AT90USB
 
 - AVR с USB FS device; часто есть DFU-загрузчик и готовые стеки LUFA/ASF.
 - Плюсы: большой выбор примеров HID, отладка через USB/ISP.
 - AVR-микросхемы с USB-хабом (AT43320/321/324/355) — отдельные изделия;
   при расхождении ориентироваться на datasheet и LUFA.
+- Не путать регистры/набор endpoint'ов AT90USB с ATmega32U4 — сверить datasheet.
+
+### ATmega32U4 (Arduino Leonardo / Pro Micro / Teensy 2.0)
+
+- AVR 8-бит до 16 МГц, 32 КБ flash (включая загрузчик), 2,5 КБ SRAM, 1 КБ EEPROM;
+  встроенный USB 2.0 FS device: DPRAM 1 КБ, EP0 control + EP1..EP6, PLL 48 МГц,
+  внутренний USB-регулятор 3,3 В (`UHWCON.UVREGE`).
+- Стеки: LUFA (класс `HID_Device`, `USB_Init`, `USB_USBTask`,
+  `HID_Device_ProcessHIDReport`), Arduino USB core (`USBAPI.h`, `PluggableUSB`,
+  `HID.h`), собственный регистровый стек; TinyUSB **не поддерживает** AVR.
+- Тактирование: 16 МГц (`F_CPU=16000000UL`, `PLLCSR.PINDIV`) или 8 МГц
+  (Pro Micro 3.3V, иная настройка PLL — сверить datasheet/LUFA).
+- Дескрипторы: `bcdUSB 0x0200`, `bMaxPacketSize0` 8/16/32/64 (зависит от стека/
+  загрузчика), `bInterfaceClass=0x03`, HID `0x21`, report `0x22`, interrupt IN
+  `0x81`, `wMaxPacketSize` 1..64 (FS), `bInterval` 1..255 (типично 1..10).
+- Загрузчик Caterina (Leonardo/Pro Micro): двойной сброс, окно около 8 с,
+  `/dev/ttyACM*`, `avrdude -c avr109 -p m32u4`; у клонов загрузчик может быть
+  другим (DFU/собственный).
+- Полный справочник, схема, PLL/fuse, PLL-регистры и диагностика —
+  [`atmega32u4.md`](atmega32u4.md); шаблоны —
+  [`../assets/atmega32u4-usb-config.h`](../assets/atmega32u4-usb-config.h),
+  [`../assets/atmega32u4-descriptors.h`](../assets/atmega32u4-descriptors.h),
+  [`../assets/atmega32u4-hid-example.c`](../assets/atmega32u4-hid-example.c).
 
 ### STM32 (HAL/LL + TinyUSB)
 
@@ -254,6 +297,7 @@ EP4–5 2×64 байта ping-pong, EP6 2×512 байт ping-pong, питани�
 | Платформа | Вход в загрузчик | VID/PID загрузчика | Замечания |
 |---|---|---|---|
 | Arduino Nano v3.0 (ATmega328PB) | UART bootloader (Optiboot) через USB-UART мост; ISP/ICSP | VID/PID моста (CH340/FT232/CP210x/PL2303) | V-USB не активен в загрузчике; проверить совместимость загрузчика с 328PB; fuse/lock — по datasheet |
+| ATmega32U4 / Leonardo / Pro Micro | Caterina: двойной сброс, окно около 8 с; ICSP как альтернатива | VID/PID загрузчика с оговоркой (проверять `lsusb -v`; у Leonardo часто `2341:8036`/`2341:0036`, у клонов иное) | `avrdude -c avr109 -p m32u4 -P /dev/ttyACM*`; после сброса — CDC ACM (не HID); у клонов Pro Micro загрузчик может отличаться (DFU/собственный); при 8 МГц PLL иначе; fuse — только с подтверждением |
 | AT89C5131 | HBL: замыкание P2 (VREF) и удержание K2/K3 при подключении/сбросе | `0x03EB` / `0x2FFD` (см. datasheet AT89C5131) | FLIP (Jungo) или ER-Tronik; HBL занимает старшие 3 КБ EEPROM |
 | STM32 | BOOT0=1 или программный переход | STM32 DFU (`0x0483` / `0xDF11`) | `dfu-util`; не запускать без явного подтверждения |
 | AT90USB | Аппаратный загрузчик/DFU, кнопка | Зависит от платы | `dfu-programmer`/FLIP |
@@ -281,6 +325,10 @@ EP4–5 2×64 байта ping-pong, EP6 2×512 байт ping-pong, питани�
 | Забыт `UEPRST` | Нет передачи/сдвиг data toggle | Сбрасывать EP при инициализации и смене конфигурации |
 | `wTotalLength` не совпадает | `lsusb -v` неверно разбирает | Пересчитать сумму дескрипторов |
 | Строки/дескрипторы в RAM | Не хватает памяти | Держать в `code`/flash (`const` в нужной секции) |
+| ATmega32U4: USB не видно в `lsusb`, `dmesg` `device descriptor read/64, error -71` | Не включены `UHWCON.UVREGE`, `USBCON.USBE`/`FRZCLK`, PLL не настроена или не захвачена (`PLOCK`), неверный кварц/`F_CPU` (8 vs 16 МГц) | Проверить последовательность PLL/`UVREGE`/`FRZCLK`, снять `FRZCLK` после `PLOCK`, сверить кварц и `F_CPU`, `UDCON` attach, `bMaxPacketSize0` |
+| ATmega32U4: Caterina не входит в загрузчик | Не выполнен двойной сброс, истекло окно (~8 с), у клона другой загрузчик | Двойной сброс, `dmesg` (`cdc_acm`, `ttyACM`), `/dev/ttyACM*`, `avrdude -c avr109 -p m32u4`; для клона — документация его загрузчика |
+| ATmega32U4: `wMaxPacketSize` больше 64 | Некорректно для USB FS | Для FS interrupt 1..64 байт; для boot-клавиатуры достаточно 8; проверить `lsusb -v` |
+| ATmega32U4: `F_CPU` не совпадает с кварцем (8/16 МГц) | Неверная PLL, USB не работает | Выставить `F_CPU` по реальному кварцу; `PINDIV` только для 16 МГц (сверить datasheet/LUFA) |
 
 ## 10. Чек-лист
 
@@ -297,17 +345,23 @@ EP4–5 2×64 байта ping-pong, EP6 2×512 байт ping-pong, питани�
 - [ ] Для Arduino Nano v3.0/ATmega328PB: мост идентифицирован (не HID); V-USB low-speed —
       `bcdUSB 0x0110`, `bMaxPacketSize0 8`, `wMaxPacketSize ≤ 8`, `bInterval` low-speed,
       `usbPoll()` в цикле, `SET_REPORT` (LED) обработан, конфликта с мостом нет.
-- [ ] Прошивка не запускает erase/DFU без команды пользователя.
+- [ ] Для ATmega32U4: PLL 48 МГц захвачена (`PLOCK`), `UVREGE`/`USBE`/`FRZCLK` и
+      `UDCON` attach настроены; `F_CPU` соответствует кварцу (8/16 МГц); дескрипторы
+      `bcdUSB 0x0200`, `wMaxPacketSize ≤ 64`, `bInterval` 1..255; загрузчик Caterina
+      (двойной сброс, `/dev/ttyACM*`, `avrdude -c avr109`) или загрузчик клона проверен.
+- [ ] Прошивка не запускает erase/DFU/запись fuse без команды пользователя.
 
 ## 11. Источники
 
 - Datasheet и errata AT89C5131 (Atmel), C8051F320/321 (Silicon Labs), AT90USB (Atmel),
-  STM32 reference manual, RP2040 datasheet, ATmega328PB datasheet (Microchip),
-  официальные app notes MCU.
-- TinyUSB docs, LUFA docs, STM32 HAL/LL docs, документация V-USB (Objective Development).
-- Схема Arduino Nano v3.0 конкретного производителя; datasheet CH340/FT232/CP210x/PL2303.
+  ATmega32U4 (Microchip) и errata, STM32 reference manual, RP2040 datasheet,
+  ATmega328PB datasheet (Microchip), официальные app notes MCU.
+- TinyUSB docs, LUFA docs, Arduino USB core docs, документация Caterina,
+  STM32 HAL/LL docs, документация V-USB (Objective Development).
+- Схемы Arduino Nano v3.0, Arduino Leonardo, Pro Micro 5V/16MHz и 3.3V/8MHz, Teensy 2.0;
+  datasheet CH340/FT232/CP210x/PL2303.
 - Спецификации USB 2.0/3.x, USB HID 1.11/1.12, USB HID Usage Tables.
 - Документация ядра Linux: `Documentation/usb`, `Documentation/hid`, `hidraw`, `usbmon`, `usbhid`.
 - Смежные файлы: [`end-to-end.md`](end-to-end.md), [`hid-descriptors.md`](hid-descriptors.md),
   [`report-descriptor.md`](report-descriptor.md), [`hid-requests.md`](hid-requests.md),
-  [`arduino-nano-v3.md`](arduino-nano-v3.md).
+  [`arduino-nano-v3.md`](arduino-nano-v3.md), [`atmega32u4.md`](atmega32u4.md).
