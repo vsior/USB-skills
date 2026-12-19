@@ -3,7 +3,7 @@ name: usb-hid
 description: Use when working with USB HID devices end-to-end — requirements, MCU choice, HID descriptors (0x21), report descriptor, HID class requests (GET_REPORT, SET_REPORT, GET/SET_IDLE, GET/SET_PROTOCOL), HID firmware on AT89C5131/STM32/RP2040, HID enumeration, Linux hidraw/hidapi/libusb host tools, usbmon/hid-recorder debugging, or diagnosing HID device issues (descriptor errors, missing hidraw node, Permission denied, STALL/NAK, EPIPE/ETIMEDOUT, Report ID mismatch, boot vs report protocol). Covers keyboards, mice, consumer and vendor-defined HID reports.
 license: MIT
 metadata:
-  author: AI-USB-skills
+  author: vsior
   version: 0.3.0
 ---
 

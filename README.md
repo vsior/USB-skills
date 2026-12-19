@@ -86,7 +86,10 @@ metadata:
 npx skills find "usb hid"
 
 # установка из этого репозитория (owner/repo@skill)
-npx skills add <owner>/AI-USB-skills@usb-hid -g -y
+npx skills add vsior/USB-skills@usb-hid -g -y
+
+# установка всей коллекции
+npx skills add vsior/USB-skills -g -y
 
 # проверка/обновление установленных скиллов
 npx skills check
