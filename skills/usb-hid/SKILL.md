@@ -1,10 +1,10 @@
 ---
 name: usb-hid
-description: Use when working with USB HID devices end-to-end — requirements, MCU choice, HID descriptors (0x21), report descriptor, HID class requests (GET_REPORT, SET_REPORT, GET/SET_IDLE, GET/SET_PROTOCOL), HID firmware on AT89C5131/STM32/RP2040, HID enumeration, Linux hidraw/hidapi/libusb host tools, usbmon/hid-recorder debugging, or diagnosing HID device issues (descriptor errors, missing hidraw node, Permission denied, STALL/NAK, EPIPE/ETIMEDOUT, Report ID mismatch, boot vs report protocol). Covers keyboards, mice, consumer and vendor-defined HID reports.
+description: Use when working with USB HID devices end-to-end — requirements, MCU choice, HID descriptors (0x21), report descriptor, HID class requests (GET_REPORT, SET_REPORT, GET/SET_IDLE, GET/SET_PROTOCOL), HID firmware on AT89C5131/STM32/RP2040, HID enumeration, Linux hidraw/hidapi/libusb host tools, usbmon/hid-recorder debugging, or diagnosing HID device issues (descriptor errors, missing hidraw node, Permission denied, STALL/NAK, EPIPE/ETIMEDOUT, Report ID mismatch, boot vs report protocol). Also covers Arduino Nano v3.0 / ATmega328PB boards without native USB, V-USB low-speed HID, and USB-UART bridges (CH340/FT232/CP210x, virtual COM port / CDC ACM — not HID). Covers keyboards, mice, consumer and vendor-defined HID reports.
 license: MIT
 metadata:
   author: vsior
-  version: 0.3.0
+  version: 0.4.0
 ---
 
 # USB HID: сквозной процесс создания и взаимодействия с устройством
@@ -23,6 +23,8 @@ report descriptor, прошивка, enumeration, host-часть на Linux, о
   `GET_PROTOCOL`, `SET_PROTOCOL`; boot vs report protocol.
 - **Прошивка HID на MCU**: AT89C5131, C8051F320, AT90USB, STM32, RP2040 — EP0 state machine,
   interrupt IN/OUT, обработка HID-запросов.
+- **Платы без аппаратного USB**: Arduino Nano v3.0 / ATmega328PB — разобраться, что
+  USB-UART мост не даёт HID, и выбрать V-USB (low-speed) или плату с native USB.
 - **Enumeration** HID-устройства и переход к обмену отчётами.
 - **Host Linux**: `lsusb -v`, `dmesg`, sysfs, `hidraw`, `hidapi`, `libusb`, `usbmon`,
   Wireshark, `hid-recorder`/`hid-decode`/`usbhid-dump`, udev-правила.
@@ -32,6 +34,9 @@ report descriptor, прошивка, enumeration, host-часть на Linux, о
 
 ## Когда НЕ применять
 
+- Чистый USB-UART/CDC ACM без HID-задачи (в т.ч. мосты CH340/FT232/CP210x) — не HID;
+  см. [`references/arduino-nano-v3.md`](references/arduino-nano-v3.md), будущий `usb-cdc`.
+  Аппаратная доработка/пайка под V-USB — только с явным подтверждением пользователя.
 - Общие USB-дескрипторы (device/configuration/interface/string) без HID-специфики →
   будущий скилл `usb-descriptors`.
 - Последовательность enumeration и стандартные запросы без HID-класса →
@@ -47,7 +52,7 @@ report descriptor, прошивка, enumeration, host-часть на Linux, о
 | # | Этап | Что сделать | Reference | Критерий готовности |
 |---|---|---|---|---|
 | 0 | Требования | Класс, boot/report, отчёты, Report ID, питание, VID/PID | [`end-to-end.md`](references/end-to-end.md) | Понятны поля и обмен |
-| 1 | Выбор MCU | USB device, 48 МГц, EP0, interrupt IN/OUT, память, программатор | [`end-to-end.md`](references/end-to-end.md), [`firmware-mcu.md`](references/firmware-mcu.md) | Платформа выбрана, есть datasheet |
+| 1 | Выбор MCU | USB device, 48 МГц, EP0, interrupt IN/OUT, память, программатор; если у MCU нет USB device — проверить USB-UART мост и вариант V-USB/CDC | [`end-to-end.md`](references/end-to-end.md), [`firmware-mcu.md`](references/firmware-mcu.md), [`arduino-nano-v3.md`](references/arduino-nano-v3.md) | Платформа выбрана, есть datasheet |
 | 2 | Инструменты | Компилятор, прошиватель, `lsusb`, `hid-tools`, `usbmon` | [`end-to-end.md`](references/end-to-end.md) | Сборка и `lsusb` работают |
 | 3 | Дескрипторы | Device/Config/Interface/HID `0x21`/Endpoint/Strings | [`hid-descriptors.md`](references/hid-descriptors.md) | `wTotalLength`/`wDescriptorLength` согласованы |
 | 4 | Report descriptor | Usage, Collection, поля, Report ID | [`report-descriptor.md`](references/report-descriptor.md) | `hid-decode`/`hidrd` разбирает; размеры сходятся |
@@ -64,6 +69,7 @@ report descriptor, прошивка, enumeration, host-часть на Linux, о
 | Файл | Когда читать/использовать |
 |---|---|
 | [`references/end-to-end.md`](references/end-to-end.md) | Планирование этапов, выбор MCU, критерии перехода, приёмка |
+| [`references/arduino-nano-v3.md`](references/arduino-nano-v3.md) | Arduino Nano v3.0/ATmega328PB: USB-UART vs V-USB, схема, fuse, HID-запросы, low-speed |
 | [`references/hid-descriptors.md`](references/hid-descriptors.md) | HID descriptor `0x21`, полный configuration descriptor, hex-примеры, сверка `lsusb -v` |
 | [`references/report-descriptor.md`](references/report-descriptor.md) | Item'ы, примеры клавиатуры/мыши/consumer/vendor, разбор `hid-decode` |
 | [`references/hid-requests.md`](references/hid-requests.md) | Все HID class requests, boot/report, обработка в прошивке, libusb/hidraw |
@@ -86,6 +92,8 @@ report descriptor, прошивка, enumeration, host-часть на Linux, о
 | [`assets/udev-rule-example.rules`](assets/udev-rule-example.rules) | Шаблон udev-правил для hidraw: `uaccess`, `SYMLINK`, `MODE/GROUP`, `usb` для libusb |
 | [`assets/hidraw-example.c`](assets/hidraw-example.c) | Минимальная host-утилита Linux на hidraw: info/descriptor, read, feature ioctl |
 | [`assets/libusb-hid-example.c`](assets/libusb-hid-example.c) | Минимальная утилита libusb-1.0: report descriptor, `SET_IDLE`, interrupt IN |
+| [`assets/v-usb-usbconfig-nano.h`](assets/v-usb-usbconfig-nano.h) | Пример `usbconfig.h` для ATmega328PB (16 МГц, HID low-speed): пины PD2/PD4, VID/PID TODO, INT0 |
+| [`assets/v-usb-hid-nano-example.c`](assets/v-usb-hid-nano-example.c) | Скелет V-USB HID (boot-клавиатура) для ATmega328PB: `usbFunctionSetup`, `usbFunctionWrite`, `usbSetInterrupt`, `usbPoll` |
 
 ### Скрипты проверки и разбора (`scripts/`)
 
@@ -97,6 +105,7 @@ report descriptor, прошивка, enumeration, host-часть на Linux, о
 | [`scripts/decode-report-descriptor.sh`](scripts/decode-report-descriptor.sh) | Разобрать report descriptor (hex/файл): `hid-decode`/`hidrd-convert` или встроенная сводка |
 | [`scripts/parse-usbmon-hid.sh`](scripts/parse-usbmon-hid.sh) | Выделить HID-запросы из дампа usbmon (0x21/0xA1, GET/SET_REPORT/IDLE/PROTOCOL, 0x2200) |
 | [`scripts/check-hid-descriptor.sh`](scripts/check-hid-descriptor.sh) | Проверить configuration descriptor HID: interface 0x03, HID 0x21, report 0x22, interrupt IN, длины |
+| [`scripts/check-arduino-nano-hid.sh`](scripts/check-arduino-nano-hid.sh) | Диагностика Arduino Nano v3.0/ATmega328PB на Linux: USB-UART мост vs HID/V-USB low-speed (sysfs, lsusb, hidraw, dmesg) |
 
 ## Порядок действий
 
@@ -109,6 +118,11 @@ report descriptor, прошивка, enumeration, host-часть на Linux, о
      `SET_CONFIGURATION`/`SET_IDLE`/`GET_REPORT`.
    - **Host-утилита Linux**: этап 7–8 → [`linux-host.md`](references/linux-host.md).
      Выбрать hidraw / hidapi / libusb по таблице сравнения; настроить udev-права.
+   - **Arduino Nano v3.0 / ATmega328PB / V-USB**: прочитать
+     [`arduino-nano-v3.md`](references/arduino-nano-v3.md), запустить
+     [`check-arduino-nano-hid.sh`](scripts/check-arduino-nano-hid.sh), определить
+     USB-UART мост и вариант (USB-UART/CDC, V-USB или плата с native USB);
+     этапы 1, 5–6.
    - **Отладка**: этап 9 → [`debugging.md`](references/debugging.md).
      Собрать `lsusb -v`, `dmesg`, `usbmon`, `hid-recorder`; локализовать слой.
    - **Полный цикл**: последовательно этапы 0–9 по таблице маршрута.
@@ -133,6 +147,10 @@ report descriptor, прошивка, enumeration, host-часть на Linux, о
 - [ ] `lsusb -v -d VID:PID` показывает HID-дескриптор и endpoint'ы; `dmesg` без ошибок.
 - [ ] `/dev/hidrawN` создан, права настроены; input-отчёт читается, feature/output работает.
 - [ ] `usbmon`/`hid-recorder` подтверждают ожидаемые setup-пакеты и отсутствие лишних STALL.
+- [ ] Для Arduino Nano v3.0/ATmega328PB: мост идентифицирован (CH340/FT232/CP210x — не HID),
+      при V-USB — low-speed (`bcdUSB 1.10`, `bMaxPacketSize0 8`, `wMaxPacketSize ≤ 8`,
+      `bInterval` low-speed), нет конфликта с мостом, `usbPoll` в цикле, HID-запросы и
+      `SET_REPORT` (LED) обработаны.
 - [ ] Пройден чек-лист приёмки в [`debugging.md`](references/debugging.md) / [`end-to-end.md`](references/end-to-end.md).
 
 ## Источники
@@ -141,4 +159,5 @@ report descriptor, прошивка, enumeration, host-часть на Linux, о
 - Документация ядра Linux: `Documentation/usb`, `Documentation/hid`, `hidraw`, `usbmon`, `usbhid`, udev/systemd.
 - Документация libusb 1.0, hidapi, hid-tools, usbhid-dump, usbutils.
 - Datasheet и errata конкретных MCU (AT89C5131, C8051F320/321, AT90USB, STM32, RP2040); официальные app notes MCU; TinyUSB, LUFA, HAL.
+- Datasheet ATmega328PB (Microchip), документация V-USB (Objective Development), схема Arduino Nano v3.0 конкретного производителя, datasheet CH340/FT232/CP210x.
 - Datasheet/errata — приоритет при расхождении с общими описаниями.

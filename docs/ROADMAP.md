@@ -6,16 +6,16 @@
 
 | Скилл | Статус | Назначение |
 |---|---|---|
-| [`usb-hid`](../skills/usb-hid/SKILL.md) | ✅ готов, v0.3.0 | Сквозной процесс USB-HID: требования, выбор MCU, дескрипторы, report descriptor, прошивка, enumeration, Linux host, отладка |
+| [`usb-hid`](../skills/usb-hid/SKILL.md) | ✅ готов, v0.4.0 | Сквозной процесс USB-HID: требования, выбор MCU, дескрипторы, report descriptor, прошивка, enumeration, Linux host, отладка; включая Arduino Nano v3.0/ATmega328PB (V-USB vs USB-UART) |
 
 ### Что реализовано в `usb-hid`
 
-- `SKILL.md` v0.3.0: маршрут end-to-end (этапы 0–9), когда применять / когда не применять, карта скилла, порядок действий, чек-лист проверки результата.
-- `references/` (7 файлов): `end-to-end.md`, `hid-descriptors.md`, `report-descriptor.md`, `hid-requests.md`, `firmware-mcu.md`, `linux-host.md`, `debugging.md`.
-- `assets/` (9 файлов): `hid-common.h`, `descriptors-keyboard.c`, `descriptors-mouse.c`, `descriptors-vendor.c`, `report-descriptor-keyboard.hex` (+ `.txt` разбор), `udev-rule-example.rules`, `hidraw-example.c`, `libusb-hid-example.c`.
-- `scripts/` (4 исполняемых POSIX `sh`): `hid-device-info.sh`, `decode-report-descriptor.sh`, `parse-usbmon-hid.sh`, `check-hid-descriptor.sh`.
+- `SKILL.md` v0.4.0: маршрут end-to-end (этапы 0–9), когда применять / когда не применять, карта скилла, порядок действий, чек-лист проверки результата.
+- `references/` (8 файлов): `end-to-end.md`, `hid-descriptors.md`, `report-descriptor.md`, `hid-requests.md`, `firmware-mcu.md`, `linux-host.md`, `debugging.md`, `arduino-nano-v3.md`.
+- `assets/` (11 файлов): `hid-common.h`, `descriptors-keyboard.c`, `descriptors-mouse.c`, `descriptors-vendor.c`, `report-descriptor-keyboard.hex` (+ `.txt` разбор), `udev-rule-example.rules`, `hidraw-example.c`, `libusb-hid-example.c`, `v-usb-usbconfig-nano.h`, `v-usb-hid-nano-example.c`.
+- `scripts/` (5 исполняемых POSIX `sh`): `hid-device-info.sh`, `decode-report-descriptor.sh`, `parse-usbmon-hid.sh`, `check-hid-descriptor.sh`, `check-arduino-nano-hid.sh`.
 
-Закрыто по сравнению с первоначальным планом (скелетом): полный сквозной процесс вместо краткой шпаргалки, прошивка MCU (AT89C5131/STM32/RP2040), Linux host (hidraw/hidapi/libusb/usbmon), диагностика симптом → причина → исправление, инструменты разбора report descriptor и дампов usbmon, проверочные скрипты и hex-ассеты.
+Закрыто по сравнению с первоначальным планом (скелетом): полный сквозной процесс вместо краткой шпаргалки, прошивка MCU (AT89C5131/STM32/RP2040), Linux host (hidraw/hidapi/libusb/usbmon), диагностика симптом → причина → исправление, инструменты разбора report descriptor и дампов usbmon, проверочные скрипты и hex-ассеты. Добавлена поддержка Arduino Nano v3.0 (ATmega328PB): USB-UART мост vs V-USB low-speed HID, аппаратная доработка, fuse/загрузчик, диагностика.
 
 ## Запланировано (по приоритету)
 
@@ -32,7 +32,7 @@
 ## Идеи / отложено
 
 - `usb-c-pd` — USB Type-C / Power Delivery (спецификации USB Type-C и USB Power Delivery).
-- `usb-audio` / `usb-cdc` — классовые скиллы (CDC ACM, Audio), если появятся задачи.
+- `usb-audio` / `usb-cdc` — классовые скиллы (CDC ACM, Audio), если появятся задачи. CDC ACM (в т.ч. USB-UART мосты CH340/FT232/CP210x) — не HID; см. [`../skills/usb-hid/references/arduino-nano-v3.md`](../skills/usb-hid/references/arduino-nano-v3.md).
 - `usb-fuzzing` — фаззинг/аудит USB-стека (usb-fuzzer, syzkaller).
 - ~~Инструменты анализа дампов usbmon и HID report descriptor~~ — закрыто в [`usb-hid`](../skills/usb-hid/SKILL.md) (`scripts/parse-usbmon-hid.sh`, `scripts/decode-report-descriptor.sh`).
 

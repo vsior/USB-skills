@@ -2,6 +2,8 @@
 
 > Практический маршрут: выбор MCU → инструменты → дескрипторы → report descriptor →
 > прошивка → enumeration → инициализация на хосте → обмен отчётами → отладка и приёмка.
+> Включая платы без native USB (Arduino Nano v3.0/ATmega328PB): USB-UART мост — не HID,
+> V-USB low-speed HID — с аппаратной доработкой (см. [`arduino-nano-v3.md`](arduino-nano-v3.md)).
 
 ## 1. Карта этапов
 
@@ -24,6 +26,11 @@
 с datasheet и errata производителя; для современных чипов (STM32, RP2040) приоритет у
 datasheet/reference manual.
 
+> Если у MCU нет USB device (например, ATmega328PB на Arduino Nano v3.0): USB Type-C
+> на плате ведёт к USB-UART мосту (виртуальный COM-порт, не HID). Для HID нужен
+> программный USB (V-USB, low-speed) с аппаратной доработкой либо плата с native USB;
+> см. [`arduino-nano-v3.md`](arduino-nano-v3.md).
+
 | Платформа | Ядро и тактирование | USB | Память и периферия | Практические заметки |
 |---|---|---|---|---|
 | **AT89C5131** | 80C52X2 до 40 МГц; внутренний генератор 32 МГц + ФАПЧ 48 МГц | USB 1.1/2.0 FS; EP0 32 байта FIFO; 6 программируемых EP: 1–3 по 32 байта, 4–5 64 байта ping-pong, 6 2×512 байт | 32 КБ flash, 256 Б RAM + 1 КБ XRAM, 4 КБ EEPROM (3 КБ загрузчик + 1 КБ данные), UART, SPI, PCA, 34 I/O | Классический 8-битный USB-MCU с подробной документацией на USB-модуль; удобен для отладки и обучения. Устаревший, 3,0–3,6 В, мало RAM |
@@ -32,10 +39,13 @@ datasheet/reference manual.
 | **FTDI FT232BM / FT245BM / FT2232BM** | Готовый мост, прошивки нет | USB ↔ UART или USB ↔ FIFO | EEPROM с VID/PID/строками | Не HID-решение: класс устройства задан FTDI. Удобно для USB-UART/FIFO, но HID-дескрипторы так не получить |
 | **STM32** (F103/F0/G0/L4 и др.) | Cortex-M, 48 МГц USB от PLL | USB FS device (на части — OTG FS/HS), выделенная USB RAM, EP0 + программируемые EP | Зависит от модели | HAL/LL USB Device, TinyUSB; DFU в system memory. Смотреть datasheet, RM и AN по USB |
 | **RP2040** | Dual Cortex-M0+, USB PLL 48 МГц | USB 1.1 FS device/host, встроенный PHY | 264 КБ SRAM, внешняя flash | TinyUSB (HID class), загрузка UF2 через BOOTSEL; смотреть RP2040 datasheet, раздел USB |
+| **Arduino Nano v3.0 / ATmega328PB** | AVR, 16 МГц | Нет аппаратного USB; USB Type-C → USB-UART мост (CH340/FT232/CP210x/PL2303, уточнить) → виртуальный COM-порт (не HID) | 32 КБ flash, 2 КБ SRAM, 1 КБ EEPROM (по datasheet); V-USB low-speed на PD2/PD4 с доработкой | HID только через V-USB (1.5 Мбит/с, control+interrupt) или плату с native USB; см. [`arduino-nano-v3.md`](arduino-nano-v3.md) |
 
 Критерии выбора для HID-задачи:
 
-- есть **USB device** (не только host) и аппаратный EP0;
+- есть **USB device** (не только host) и аппаратный EP0; если у MCU нет USB device
+  (ATmega328PB), HID требует программного USB (V-USB) и аппаратной доработки, а
+  USB-UART мост HID не даёт;
 - минимум один **interrupt IN**; interrupt OUT — если нужны Output-отчёты;
 - размер FIFO EP0 не меньше выбранного `bMaxPacketSize0` (у AT89C5131 FIFO EP0 = 32 байта, значит `bMaxPacketSize0` ≤ 32);
 - доступен **48 МГц** для FS (внешний кварц или внутренний PLL);
@@ -47,7 +57,8 @@ datasheet/reference manual.
 | Группа | Инструменты | Назначение |
 |---|---|---|
 | Сборка | Keil C51, SDCC, avr-gcc, arm-none-eabi-gcc, Clang/LLVM | Компиляция прошивки; для C — `stdint.h` и именованные константы |
-| Прошивка | HBL/FLIP (AT89C5131), DFU (STM32, AT90USB), UF2 (RP2040), JTAG/SWD | Запись и сброс; запускать только с подтверждения пользователя |
+| Прошивка | HBL/FLIP (AT89C5131), DFU (STM32, AT90USB), UF2 (RP2040), JTAG/SWD; `avr-gcc`/`avrdude` для ATmega328PB | Запись и сброс; запускать только с подтверждения пользователя |
+| V-USB / Arduino Nano | V-USB (исходники `usbdrv/`), `avr-gcc`/`avrdude`, [`check-arduino-nano-hid.sh`](../scripts/check-arduino-nano-hid.sh) | HID low-speed на ATmega328PB: диагностика моста/HID, сборка и прошивка только с подтверждения пользователя |
 | Дескрипторы | HID Descriptor Tool (USB-IF), `hidrd`, `hid-tools` (`hid-decode`) | Генерация и разбор report descriptor |
 | Хост Linux | `lsusb -v`, `dmesg`, `/dev/hidraw*`, `usbhid-dump`, `hid-recorder`, libusb | Проверка дескрипторов, чтение отчётов, управляющие запросы |
 | Шина | `usbmon` + Wireshark, анализатор USB | Дамп транзакций, поиск STALL/NAK и ошибок длины |
@@ -88,6 +99,7 @@ datasheet/reference manual.
 | Конечные точки | `usb_ep.c`: `usb_ep_init()`, `usb_write_byte()`, `usb_read_byte()` | Настройка EP, FIFO, флаги TXRDY/TXCMPL/RXOUT/RXSETUP |
 | Основной цикл | `main()` | Обработка reset/suspend/resume, вызов `usb_enumeration_process()`, заполнение interrupt IN |
 | Прикладная логика | `app.c` | Кнопки/датчики/энкодер → буфер отчёта |
+| V-USB (ATmega328PB) | `usbdrv/`, `usbconfig.h`, `usbFunctionSetup`, `usbFunctionWrite`, `usbSetInterrupt`, `usbPoll` | HID low-speed, control+interrupt, `usbPoll` без блокировок |
 
 Минимальный поток:
 
@@ -171,13 +183,15 @@ NAK на interrupt IN, а не STALL.
 | STALL на `GET_DESCRIPTOR` | usbmon | Неизвестный тип дескриптора, неверный `wValue`/`wIndex` | Добавить обработку `HID`/`REPORT`, проверить `bmRequestType` |
 | `lsusb -v` показывает неверную длину | `lsusb -v` | `wDescriptorLength`/`wTotalLength` не совпадают | Пересчитать длины, проверить little-endian |
 | HID-узел не создаётся | `dmesg` | Нет interrupt IN, неверный класс/подкласс, ошибка report descriptor | Проверить `bInterfaceClass=0x03`, endpoint, `hid-decode` |
+| Плата Arduino Nano видна как CH340/FT232/CP210x, hidraw нет | USB-UART мост, не HID | `lsusb -v`, `dmesg` (`ch341`/`ftdi_sio`/`cp210x`), `speed` в sysfs | Для HID нужна доработка V-USB или плата с native USB; см. [`arduino-nano-v3.md`](arduino-nano-v3.md) |
 | Отчёт не приходит | usbmon, hidraw | Не выставлен `TXRDY`, не разрешено прерывание EP, неверный `bInterval` | Проверить флаги EP и заполнение FIFO |
 | Хост шлёт STALL/ошибку на `SET_IDLE` | usbmon | Запрос не реализован | Реализовать `SET_IDLE`/`GET_IDLE` или осознанно STALL |
 | Данные «сдвинуты» | hidraw, Wireshark | Не учтён байт Report ID | Добавить ID первым байтом и в `wMaxPacketSize` |
 
 ## 10. Чек-лист приёмки
 
-- [ ] Выбран MCU с USB device, 48 МГц и достаточным FIFO EP0.
+- [ ] Выбран MCU с USB device, 48 МГц и достаточным FIFO EP0 (или для ATmega328PB —
+      V-USB low-speed с доработкой, мост идентифицирован, конфликта с мостом нет).
 - [ ] Device/Configuration/Interface/HID/Endpoint/Strings описаны и согласованы по длинам.
 - [ ] Report descriptor разбирается `hidrd`/`hid-decode`, суммы бит сходятся.
 - [ ] `bInterfaceClass=0x03`, subclass/protocol соответствуют boot/non-boot.
@@ -186,6 +200,8 @@ NAK на interrupt IN, а не STALL.
 - [ ] `lsusb -v` показывает HID-дескриптор и endpoint'ы; hidraw создан.
 - [ ] Input-отчёты читаются на Linux; Output/Feature при необходимости работают.
 - [ ] Дамп usbmon подтверждает отсутствие лишних STALL/ошибок.
+- [ ] Для V-USB: `bcdUSB 0x0110`, `bMaxPacketSize0 8`, `wMaxPacketSize ≤ 8`, `bInterval`
+      low-speed, `usbPoll` в цикле, `SET_REPORT` (LED) обработан.
 - [ ] Зафиксированы VID/PID, версия и способ прошивки.
 
 ## 11. Источники
@@ -193,8 +209,10 @@ NAK на interrupt IN, а не STALL.
 - Спецификации USB 2.0/3.x (дескрипторы, протокол, стандартные запросы), USB HID 1.11/1.12, USB HID Usage Tables.
 - Документация ядра Linux: `Documentation/usb`, `Documentation/hid`, `hidraw`, `usbmon`, `usbhid`, udev/systemd.
 - Документация libusb 1.0, hidapi, hid-tools, usbhid-dump, usbutils.
-- Datasheet и errata конкретных MCU (AT89C5131, C8051F320/321, AT90USB, STM32, RP2040); официальные app notes MCU; TinyUSB, LUFA, HAL.
+- Datasheet и errata конкретных MCU (AT89C5131, C8051F320/321, AT90USB, STM32, RP2040, ATmega328PB); официальные app notes MCU; TinyUSB, LUFA, HAL.
+- Документация V-USB (Objective Development); схема Arduino Nano v3.0 конкретного производителя; datasheet CH340/FT232/CP210x/PL2303.
 - Datasheet/errata — приоритет при расхождении с общими описаниями.
 - Смежные файлы скилла: [`hid-descriptors.md`](hid-descriptors.md),
   [`report-descriptor.md`](report-descriptor.md), [`hid-requests.md`](hid-requests.md),
-  [`firmware-mcu.md`](firmware-mcu.md), [`SKILL.md`](../SKILL.md).
+  [`firmware-mcu.md`](firmware-mcu.md), [`arduino-nano-v3.md`](arduino-nano-v3.md),
+  [`SKILL.md`](../SKILL.md).

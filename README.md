@@ -1,13 +1,13 @@
 # AI-USB-skills
 
 Набор [Agent Skills](https://www.skills.sh/) для разработки, отладки и reverse-engineering USB-устройств на Linux (C/Clang).
-Первый скилл — [`skills/usb-hid`](skills/usb-hid/SKILL.md) (готов, v0.3.0); далее планируются другие USB-скиллы (см. [`docs/ROADMAP.md`](docs/ROADMAP.md)).
+Первый скилл — [`skills/usb-hid`](skills/usb-hid/SKILL.md) (готов, v0.4.0; включая Arduino Nano v3.0/ATmega328PB — V-USB vs USB-UART); далее планируются другие USB-скиллы (см. [`docs/ROADMAP.md`](docs/ROADMAP.md)).
 
 ## Скиллы
 
 | Скилл | Статус | Назначение |
 |---|---|---|
-| [`usb-hid`](skills/usb-hid/SKILL.md) | ✅ готов, v0.3.0 | Сквозной процесс USB-HID: требования → выбор MCU → дескрипторы → report descriptor → прошивка → enumeration → Linux host → отладка |
+| [`usb-hid`](skills/usb-hid/SKILL.md) | ✅ готов, v0.4.0 | Сквозной процесс USB-HID: требования → выбор MCU → дескрипторы → report descriptor → прошивка → enumeration → Linux host → отладка; включая Arduino Nano v3.0/ATmega328PB (V-USB vs USB-UART) |
 
 ## Структура репозитория
 
@@ -26,25 +26,32 @@ AI-USB-skills/
 └── skills/
     └── usb-hid/                  # USB-HID: сквозной процесс создания и взаимодействия с устройством
         ├── SKILL.md              # точка входа: маршрут end-to-end, карта скилла, порядок действий
-        ├── references/           # 7 справочников: end-to-end, hid-descriptors, report-descriptor,
-        │                         #   hid-requests, firmware-mcu, linux-host, debugging
-        ├── scripts/              # 4 утилиты: hid-device-info, decode-report-descriptor,
-        │                         #   parse-usbmon-hid, check-hid-descriptor
+        ├── references/           # 8 справочников: end-to-end, hid-descriptors, report-descriptor,
+        │                         #   hid-requests, firmware-mcu, linux-host, debugging,
+        │                         #   arduino-nano-v3
+        ├── scripts/              # 5 утилит: hid-device-info, decode-report-descriptor,
+        │                         #   parse-usbmon-hid, check-hid-descriptor,
+        │                         #   check-arduino-nano-hid
         └── assets/               # шаблоны: C-заголовок/дескрипторы, примеры hidraw/libusb,
-                                  #   hex report descriptor, udev-правила
+                                  #   hex report descriptor, udev-правила,
+                                  #   V-USB usbconfig/пример для ATmega328PB
 ```
 
 ### Состав скилла `usb-hid`
 
 - **Маршрут end-to-end** (этапы 0–9): требования, выбор MCU, инструменты, дескрипторы, report
   descriptor, прошивка, enumeration, Linux host, обмен отчётами, отладка/приёмка.
+- **Ветка Arduino Nano v3.0 / ATmega328PB**: USB-UART мост (виртуальный COM-порт, не HID)
+  vs V-USB low-speed HID с аппаратной доработкой (D+ PD2/INT0, D− PD4, pull-up на D−,
+  стабилитроны, кварц 16 МГц), fuse/загрузчик и диагностика.
 - **`references/`**: [`end-to-end.md`](skills/usb-hid/references/end-to-end.md),
   [`hid-descriptors.md`](skills/usb-hid/references/hid-descriptors.md),
   [`report-descriptor.md`](skills/usb-hid/references/report-descriptor.md),
   [`hid-requests.md`](skills/usb-hid/references/hid-requests.md),
   [`firmware-mcu.md`](skills/usb-hid/references/firmware-mcu.md),
   [`linux-host.md`](skills/usb-hid/references/linux-host.md),
-  [`debugging.md`](skills/usb-hid/references/debugging.md).
+  [`debugging.md`](skills/usb-hid/references/debugging.md),
+  [`arduino-nano-v3.md`](skills/usb-hid/references/arduino-nano-v3.md).
 - **`assets/`**: [`hid-common.h`](skills/usb-hid/assets/hid-common.h) (константы HID),
   [`descriptors-keyboard.c`](skills/usb-hid/assets/descriptors-keyboard.c),
   [`descriptors-mouse.c`](skills/usb-hid/assets/descriptors-mouse.c),
@@ -53,12 +60,15 @@ AI-USB-skills/
   [`report-descriptor-keyboard.hex.txt`](skills/usb-hid/assets/report-descriptor-keyboard.hex.txt),
   [`udev-rule-example.rules`](skills/usb-hid/assets/udev-rule-example.rules),
   [`hidraw-example.c`](skills/usb-hid/assets/hidraw-example.c),
-  [`libusb-hid-example.c`](skills/usb-hid/assets/libusb-hid-example.c).
+  [`libusb-hid-example.c`](skills/usb-hid/assets/libusb-hid-example.c),
+  [`v-usb-usbconfig-nano.h`](skills/usb-hid/assets/v-usb-usbconfig-nano.h),
+  [`v-usb-hid-nano-example.c`](skills/usb-hid/assets/v-usb-hid-nano-example.c).
 - **`scripts/`** (POSIX `sh`, только чтение/разбор):
   [`hid-device-info.sh`](skills/usb-hid/scripts/hid-device-info.sh),
   [`decode-report-descriptor.sh`](skills/usb-hid/scripts/decode-report-descriptor.sh),
   [`parse-usbmon-hid.sh`](skills/usb-hid/scripts/parse-usbmon-hid.sh),
-  [`check-hid-descriptor.sh`](skills/usb-hid/scripts/check-hid-descriptor.sh).
+  [`check-hid-descriptor.sh`](skills/usb-hid/scripts/check-hid-descriptor.sh),
+  [`check-arduino-nano-hid.sh`](skills/usb-hid/scripts/check-arduino-nano-hid.sh).
 
 ## Формат скилла
 
@@ -111,3 +121,4 @@ npx skills update
 - Спецификации USB 2.0/3.x, USB HID 1.11/1.12, USB HID Usage Tables.
 - Документация ядра Linux (`Documentation/usb`, hidraw, usbmon, usbhid), libusb/hidapi/hid-tools.
 - Datasheet/errata конкретного MCU и официальные app notes — приоритет у реального чипа.
+- Datasheet ATmega328PB (Microchip), документация V-USB (Objective Development), схема Arduino Nano v3.0 конкретного производителя, datasheet CH340/FT232/CP210x/PL2303.

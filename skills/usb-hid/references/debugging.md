@@ -45,6 +45,7 @@
 | NAK на interrupt IN | Штатная ситуация «данных нет» | `usbmon`: NAK без ошибки | Не считать ошибкой; NAK управляет потоком, STALL — только ошибка |
 | Устройство не отвечает после ZLP/короткого пакета | Неверная обработка `wLength`/ZLP на EP0, не завершён status stage | `usbmon`: data stage без status | Проверить: при `wLength > данных` — отдать данные и ZLP/status; при кратности `bMaxPacketSize0` — ZLP |
 | Питание/remote wakeup: устройство пропадает или не будит хост | Превышен ток, неверный `bMaxPower`/`bmAttributes`, нет обработки suspend/resume | `lsusb -v`, `dmesg` (`power`), токоизмерение | `bMaxPower` ≥ реального тока; remote wakeup объявить и реализовать; корректно обрабатывать suspend/resume |
+| Плата Arduino Nano видна как CH340/FT232/CP210x, hidraw нет | USB-UART мост, не HID | `lsusb -v`, `dmesg` (`ch341`/`ftdi_sio`/`cp210x`), `speed` в sysfs | Для HID нужна доработка V-USB или плата с native USB; см. [`arduino-nano-v3.md`](arduino-nano-v3.md) |
 | `usbmon` пуст / `Permission denied` | `usbmon` не загружен, debugfs не смонтирован, нет root | `lsmod \| grep usbmon`, `mount \| grep debugfs` | `sudo modprobe usbmon`, `sudo mount -t debugfs none /sys/kernel/debug`, запуск с `sudo` |
 | `hid-recorder`/`usbhid-dump` не видят устройство | Нет прав, неверный VID:PID/интерфейс, `usbhid` отсоединён | `lsusb -t`, `id`, `dmesg` | Запуск с `sudo`, проверить VID:PID и номер интерфейса, вернуть `usbhid` |
 
@@ -134,8 +135,10 @@ Setup-пакет — 8 байт: `bmRequestType bRequest wValue(L) wValue(H) wIn
 - Документация ядра Linux: `Documentation/usb`, `Documentation/hid`, `hidraw`, `usbmon`, `usbhid`, `dmesg`, `usbutils`.
 - USB 2.0/3.x, USB HID 1.11/1.12, USB HID Usage Tables.
 - Документация libusb 1.0, hidapi, hid-tools, usbhid-dump.
-- Datasheet и errata конкретных MCU (AT89C5131, C8051F320/321, AT90USB, STM32, RP2040); официальные app notes MCU.
+- Datasheet и errata конкретных MCU (AT89C5131, C8051F320/321, AT90USB, STM32, RP2040, ATmega328PB); официальные app notes MCU.
+- Документация V-USB (Objective Development); схема Arduino Nano v3.0; datasheet CH340/FT232/CP210x.
 - udev/systemd (`udevadm`).
 - Смежные файлы: [`linux-host.md`](linux-host.md), [`hid-requests.md`](hid-requests.md),
   [`hid-descriptors.md`](hid-descriptors.md), [`report-descriptor.md`](report-descriptor.md),
-  [`firmware-mcu.md`](firmware-mcu.md), [`end-to-end.md`](end-to-end.md).
+  [`firmware-mcu.md`](firmware-mcu.md), [`arduino-nano-v3.md`](arduino-nano-v3.md),
+  [`end-to-end.md`](end-to-end.md).
