@@ -6,6 +6,9 @@
  *   - выбранного USB-стека (LUFA / Arduino USB core / собственный
  *     регистровый стек); имена API и функции стека зависят от него —
  *     сверить с документацией выбранной версии;
+ *   - avr-libc (avr-gcc -mmcu=atmega32u4): <avr/io.h>, <avr/interrupt.h>,
+ *     <util/delay.h>, <avr/pgmspace.h>; F_CPU задать под кварц
+ *     (-DF_CPU=16000000UL для 16 МГц; 8000000UL для 8 МГц);
  *   - hid-common.h (константы HID);
  *   - atmega32u4-usb-config.h (константы ATmega32U4);
  *   - atmega32u4-descriptors.h (дескрипторы boot-клавиатуры).
@@ -22,10 +25,14 @@
  *
  * Что делает пример:
  *   - инициализация тактирования USB и PLL (16 МГц -> PINDIV -> 48 МГц);
+ *     пауза стабилизации UVREGE и задержка detach/attach через _delay_ms()
+ *     (только на инициализации до sei());
  *   - attach/detach через UDCON;
  *   - обработчик HID class requests (GET/SET_REPORT, GET/SET_IDLE,
  *     GET/SET_PROTOCOL) — заглушка для стека;
  *   - interrupt IN буфер 8 байт (boot keyboard) + LED через SET_REPORT;
+ *   - дескрипторы из atmega32u4-descriptors.h размещены в PROGMEM;
+ *     при отдаче через EP0 читать их pgm_read_byte()/memcpy_P();
  *   - главный цикл: опрос кнопки и отправка отчёта при изменении.
  *
  * Источники: datasheet ATmega32U4 (Microchip), errata ATmega32U4,
@@ -35,10 +42,13 @@
  */
 #include <avr/io.h>
 #include <avr/interrupt.h>
+#include <avr/pgmspace.h>
 #include <stdint.h>
 
+#include "atmega32u4-usb-config.h"   /* F_CPU (если не задан -DF_CPU) до <util/delay.h> */
+#include <util/delay.h>
+
 #include "hid-common.h"
-#include "atmega32u4-usb-config.h"
 #include "atmega32u4-descriptors.h"
 
 /* Подключение выбранного стека (раскомментировать нужное):
@@ -101,6 +111,10 @@ static void usb_clock_and_pll_init(void) {
     /* 1. Внутренний регулятор 3.3 В для USB-площадки (сверить схему:
      *    у части плат используется внешний LDO). */
     UHWCON |= UHWCON_UVREGE;
+
+    /* Пауза стабилизации внутреннего USB-регулятора 3,3 В (до sei();
+     * точное время сверить с datasheet/errata ATmega32U4). */
+    _delay_ms(ATMEGA32U4_USB_REG_SETTLE_MS);
 
     /* 2. Включить USB-контроллер и заморозить USB-тактирование. */
     USBCON |= (USBCON_USBE | USBCON_FRZCLK);
@@ -274,10 +288,10 @@ extern void usb_stack_send_interrupt_in(const uint8_t *data, uint8_t len);
 /* =========================================================================
  * main — инициализация и главный цикл
  *
- * Без длинных delay() в критичных местах: USB-стек и обработка
- * interrupt IN должны обслуживаться регулярно. bInterval = 10 мс
- * (100 Гц) — период опроса; wMaxPacketSize = 64 байта (FS), при этом
- * boot-отчёт занимает 8 байт.
+ * Блокирующие задержки — только на инициализации до sei(); в главном
+ * цикле USB-стек и обработка interrupt IN обслуживаются регулярно.
+ * bInterval = 10 мс (100 Гц) — период опроса; wMaxPacketSize = 64 байта
+ * (FS), при этом boot-отчёт занимает 8 байт.
  * ========================================================================= */
 int main(void) {
     uint8_t report[REPORT_LEN_BOOT_KEYBOARD];
@@ -286,11 +300,10 @@ int main(void) {
 
     usb_clock_and_pll_init();
     usb_detach();
-    /* Небольшая задержка для стабилизации шины перед attach; при
-     * необходимости использовать таймер, а не блокирующий delay(). */
-    for (volatile uint16_t d = 0u; d < 1000u; d++) {
-        /* пустой цикл задержки */
-    }
+    /* Пауза между detach и attach (тайминг — по USB 2.0/стеку).
+     * _delay_ms() допустим только на инициализации до sei(); в главном
+     * цикле и ISR блокирующие задержки не использовать. */
+    _delay_ms(ATMEGA32U4_USB_DETACH_ATTACH_MS);
     usb_attach();
 
     usb_stack_init();

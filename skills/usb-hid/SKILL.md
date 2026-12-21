@@ -4,7 +4,7 @@ description: Use when working with USB HID devices end-to-end — requirements, 
 license: MIT
 metadata:
   author: vsior
-  version: 0.5.1
+  version: 0.5.2
 ---
 
 # USB HID: сквозной процесс создания и взаимодействия с устройством
@@ -107,7 +107,7 @@ report descriptor, прошивка, enumeration, host-часть на Linux, о
 | Файл | Когда читать/использовать |
 |---|---|
 | [`references/end-to-end.md`](references/end-to-end.md) | Планирование этапов, выбор MCU, критерии перехода, приёмка |
-| [`references/atmega32u4.md`](references/atmega32u4.md) | ATmega32U4: native USB FS HID, Leonardo/Pro Micro/Teensy, LUFA/Arduino, PLL/fuse/Caterina, дескрипторы, диагностика |
+| [`references/atmega32u4.md`](references/atmega32u4.md) | ATmega32U4: native USB FS HID, Leonardo/Pro Micro/Teensy, LUFA/Arduino, PLL/fuse/Caterina, дескрипторы, заголовки avr-libc (`io`/`delay`/`interrupt`/`pgmspace`), диагностика |
 | [`references/arduino-nano-v3.md`](references/arduino-nano-v3.md) | Arduino Nano v3.0/ATmega328PB: USB-UART vs V-USB, схема, fuse, HID-запросы, low-speed |
 | [`references/hid-descriptors.md`](references/hid-descriptors.md) | HID descriptor `0x21`, полный configuration descriptor, hex-примеры, сверка `lsusb -v` |
 | [`references/report-descriptor.md`](references/report-descriptor.md) | Item'ы, примеры клавиатуры/мыши/consumer/vendor, разбор `hid-decode` |
@@ -133,9 +133,9 @@ report descriptor, прошивка, enumeration, host-часть на Linux, о
 | [`assets/libusb-hid-example.c`](assets/libusb-hid-example.c) | Минимальная утилита libusb-1.0: report descriptor, `SET_IDLE`, interrupt IN |
 | [`assets/v-usb-usbconfig-nano.h`](assets/v-usb-usbconfig-nano.h) | Пример `usbconfig.h` для ATmega328PB (16 МГц, HID low-speed): пины PD2/PD4, VID/PID TODO, INT0 |
 | [`assets/v-usb-hid-nano-example.c`](assets/v-usb-hid-nano-example.c) | Скелет V-USB HID (boot-клавиатура) для ATmega328PB: `usbFunctionSetup`, `usbFunctionWrite`, `usbSetInterrupt`, `usbPoll` |
-| [`assets/atmega32u4-usb-config.h`](assets/atmega32u4-usb-config.h) | Константы ATmega32U4: размеры EP (EP0/64), биты `UHWCON`/`USBCON`/`PLLCSR`/`UDCON`, `F_CPU`, VID/PID TODO, PLL 16/8 МГц |
-| [`assets/atmega32u4-descriptors.h`](assets/atmega32u4-descriptors.h) | Оригинальные дескрипторы boot-клавиатуры для ATmega32U4 (USB 2.0 FS, HID 0x21, report 63 байта, EP 0x81) + `usb_descriptor_set_t` |
-| [`assets/atmega32u4-hid-example.c`](assets/atmega32u4-hid-example.c) | Скелет прошивки ATmega32U4: PLL/`UVREGE`/`FRZCLK`, attach/detach через `UDCON`, HID-запросы, interrupt IN 8 байт, LED через `SET_REPORT` |
+| [`assets/atmega32u4-usb-config.h`](assets/atmega32u4-usb-config.h) | Константы ATmega32U4: размеры EP (EP0/64), биты `UHWCON`/`USBCON`/`PLLCSR`/`UDCON`, `F_CPU`, задержки инициализации, VID/PID TODO, PLL 16/8 МГц |
+| [`assets/atmega32u4-descriptors.h`](assets/atmega32u4-descriptors.h) | Оригинальные дескрипторы boot-клавиатуры для ATmega32U4 (USB 2.0 FS, HID 0x21, report 63 байта, EP 0x81) + `usb_descriptor_set_t`; на AVR — `PROGMEM` (`pgm_read_byte()`/`memcpy_P()`) |
+| [`assets/atmega32u4-hid-example.c`](assets/atmega32u4-hid-example.c) | Скелет прошивки ATmega32U4: PLL/`UVREGE`/`FRZCLK` + `_delay_ms()` на инициализации, attach/detach через `UDCON`, HID-запросы, interrupt IN 8 байт, LED через `SET_REPORT` |
 
 ### Скрипты проверки и разбора (`scripts/`)
 
@@ -207,6 +207,10 @@ report descriptor, прошивка, enumeration, host-часть на Linux, о
       HID `0x21`, `wMaxPacketSize ≤ 64`, `bInterval` 1–255 (типично 1–10), `hidraw` создан;
       PLL/`UVREGE`/attach проверены, загрузчик Caterina (двойной сброс, `/dev/ttyACM*`,
       `avrdude -c avr109`) или загрузчик клона идентифицирован.
+- [ ] Для ATmega32U4: AVR-исходники используют `<avr/io.h>`, `<util/delay.h>`,
+      `<avr/interrupt.h>`, `<avr/pgmspace.h>` (host-утилиты — без avr-libc); `F_CPU`
+      задан до `<util/delay.h>`; `_delay_ms()`/`_delay_us()` — только до `sei()`;
+      дескрипторы в `PROGMEM` читаются через `pgm_read_byte()`/`memcpy_P()`.
 - [ ] Пройден чек-лист приёмки в [`debugging.md`](references/debugging.md) / [`end-to-end.md`](references/end-to-end.md).
 
 ## Источники
@@ -215,6 +219,6 @@ report descriptor, прошивка, enumeration, host-часть на Linux, о
 - Документация ядра Linux: `Documentation/usb`, `Documentation/hid`, `hidraw`, `usbmon`, `usbhid`, udev/systemd.
 - Документация libusb 1.0, hidapi, hid-tools, usbhid-dump, usbutils.
 - Datasheet и errata конкретных MCU (AT89C5131, C8051F320/321, AT90USB, STM32, RP2040, ATmega32U4); официальные app notes MCU; TinyUSB, LUFA, HAL.
-- Datasheet ATmega32U4 (Microchip), errata ATmega32U4, документация LUFA и Arduino USB core, документация Caterina, схемы Arduino Leonardo и Pro Micro 5V/16MHz, 3.3V/8MHz, Teensy 2.0.
+- Datasheet ATmega32U4 (Microchip), errata ATmega32U4, документация avr-libc (`<avr/io.h>`, `<util/delay.h>`, `<avr/interrupt.h>`, `<avr/pgmspace.h>`, `avr/iom32u4.h`), документация LUFA и Arduino USB core, документация Caterina, схемы Arduino Leonardo и Pro Micro 5V/16MHz, 3.3V/8MHz, Teensy 2.0.
 - Datasheet ATmega328PB (Microchip), документация V-USB (Objective Development), схема Arduino Nano v3.0 конкретного производителя, datasheet CH340/FT232/CP210x.
 - Datasheet/errata — приоритет при расхождении с общими описаниями.

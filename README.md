@@ -1,13 +1,13 @@
 # USB-skills
 
 Набор [Agent Skills](https://www.skills.sh/) для разработки, отладки и reverse-engineering USB-устройств на Linux (C/Clang).
-Первый скилл — [`skills/usb-hid`](skills/usb-hid/SKILL.md) (готов, v0.5.1; включая Arduino Nano v3.0/ATmega328PB — V-USB vs USB-UART, и ATmega32U4 — native USB FS: Leonardo/Pro Micro/Teensy); далее планируются другие USB-скиллы (см. [`docs/ROADMAP.md`](docs/ROADMAP.md)).
+Первый скилл — [`skills/usb-hid`](skills/usb-hid/SKILL.md) (готов, v0.5.2; включая Arduino Nano v3.0/ATmega328PB — V-USB vs USB-UART, и ATmega32U4 — native USB FS: Leonardo/Pro Micro/Teensy, заголовки avr-libc); далее планируются другие USB-скиллы (см. [`docs/ROADMAP.md`](docs/ROADMAP.md)).
 
 ## Скиллы
 
 | Скилл | Статус | Назначение |
 |---|---|---|
-| [`usb-hid`](skills/usb-hid/SKILL.md) | ✅ готов, v0.5.1 | Сквозной процесс USB-HID: требования → выбор MCU → дескрипторы → report descriptor → прошивка → enumeration → Linux host → отладка; включая Arduino Nano v3.0/ATmega328PB (V-USB vs USB-UART) и ATmega32U4 (native USB FS: Leonardo/Pro Micro/Teensy) |
+| [`usb-hid`](skills/usb-hid/SKILL.md) | ✅ готов, v0.5.2 | Сквозной процесс USB-HID: требования → выбор MCU → дескрипторы → report descriptor → прошивка → enumeration → Linux host → отладка; включая Arduino Nano v3.0/ATmega328PB (V-USB vs USB-UART) и ATmega32U4 (native USB FS: Leonardo/Pro Micro/Teensy, заголовки avr-libc) |
 
 ## Структура репозитория
 
@@ -49,7 +49,9 @@ USB-skills/
   3.3V/8MHz, Teensy 2.0; встроенный USB 2.0 FS контроллер (DPRAM 1 КБ, EP0 + EP1..EP6,
   PLL 48 МГц), стеки LUFA/Arduino USB core, дескрипторы HID (`bcdUSB 0x0200`,
   `wMaxPacketSize ≤ 64`), загрузчик Caterina (двойной сброс, `/dev/ttyACM*`,
-  `avrdude -c avr109`), диагностика (`speed=12`, `bInterfaceClass=03`).
+  `avrdude -c avr109`), заголовки avr-libc для USB-стека (`<avr/io.h>`,
+  `<util/delay.h>`, `<avr/interrupt.h>`, `<avr/pgmspace.h>`), диагностика
+  (`speed=12`, `bInterfaceClass=03`).
 - **`references/`**: [`end-to-end.md`](skills/usb-hid/references/end-to-end.md),
   [`hid-descriptors.md`](skills/usb-hid/references/hid-descriptors.md),
   [`report-descriptor.md`](skills/usb-hid/references/report-descriptor.md),
@@ -133,4 +135,4 @@ npx skills update
 - Документация ядра Linux (`Documentation/usb`, hidraw, usbmon, usbhid), libusb/hidapi/hid-tools.
 - Datasheet/errata конкретного MCU и официальные app notes — приоритет у реального чипа.
 - Datasheet ATmega328PB (Microchip), документация V-USB (Objective Development), схема Arduino Nano v3.0 конкретного производителя, datasheet CH340/FT232/CP210x/PL2303.
-- Datasheet ATmega32U4 (Microchip) и errata, документация LUFA и Arduino USB core, документация Caterina, схемы Arduino Leonardo, Pro Micro 5V/16MHz и 3.3V/8MHz, Teensy 2.0.
+- Datasheet ATmega32U4 (Microchip) и errata, документация avr-libc (`<avr/io.h>`, `<util/delay.h>`, `<avr/interrupt.h>`, `<avr/pgmspace.h>`), документация LUFA и Arduino USB core, документация Caterina, схемы Arduino Leonardo, Pro Micro 5V/16MHz и 3.3V/8MHz, Teensy 2.0.

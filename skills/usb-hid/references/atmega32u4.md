@@ -18,6 +18,8 @@
   регистровый стек;
 - регистры USB-контроллера ATmega32U4, DPRAM 1 КБ, EP0 + EP1..EP6, `UECFG1X`,
   `UEINTX`, векторы `USB_GEN_vect`/`USB_COM_vect`;
+- заголовочные файлы avr-libc для USB-стека (`<avr/io.h>`, `<util/delay.h>`,
+  `<avr/interrupt.h>`, `<avr/pgmspace.h>`) и их ограничения;
 - дескрипторы HID для full-speed: `bcdUSB 0x0200`, `bMaxPacketSize0`,
   `bInterfaceClass=0x03`, HID `0x21`, report `0x22`, interrupt IN `0x81`,
   `wMaxPacketSize` до 64, `bInterval`, boot keyboard/mouse;
@@ -200,9 +202,11 @@ EP0 (control) и EP1..EP6 (программируемые). Не путать с
 |---|---|---|
 | `UHWCON` | Управление USB-площадкой | `UVREGE` — включение внутреннего USB-регулятора 3,3 В |
 | `USBCON` | Управление USB-контроллером | `USBE` — включить; `FRZCLK` — заморозить тактирование USB; `OTGPADE` — питание OTG/USB-площадки |
+| `USBSTA` | Статус USB | `VBUS` — наличие VBUS; `SPEED` — скорость (чтение) |
 | `PLLCSR` | PLL 48 МГц | `PINDIV` — предделитель (16 МГц → /2); `PLLE` — включить PLL; `PLOCK` — захват PLL (чтение) |
 | `UDCON` | Подключение к шине | `DETACH` — 1 = отключено, 0 = подключено (attach) |
 | `UDIEN` / `UDINT` | Прерывания USB general | Разрешение/флаги (reset, suspend, resume, SOF и др.) |
+| `UDADDR` | Адрес устройства | `UADD[6:0]` — адрес; `ADDEN` — применить адрес (в `iom32u4.h` именно `UDADDR`, не `UADDR`) |
 | `UENUM` | Выбор endpoint'а | Номер EP (0..6) для доступа к `UECONX`/`UECFG*`/`UEINTX`/`UEDATX` |
 | `UECONX` | Управление выбранной EP | Включение EP, сброс, тип передачи |
 | `UECFG0X` | Конфигурация EP | Тип передачи, направление |
@@ -241,10 +245,10 @@ datasheet ATmega32U4):
 
 Векторы прерываний USB:
 
-| Вектор | Что обрабатывает |
-|---|---|
-| `USB_GEN_vect` | Общие события USB: reset, suspend, resume, SOF, VBUS и др. (проверить `UDINT`) |
-| `USB_COM_vect` | События endpoint'ов (EP0/EPx, флаги `UEINTX`/`UEINT`) |
+| Вектор | № | Что обрабатывает | Флаги/разрешение |
+|---|---|---|---|
+| `USB_GEN_vect` | 10 | Общие события USB: reset, suspend, resume, SOF, VBUS и др. | `UDINT`/`UDIEN` (`EORSTI`/`EORSTE`, `SUSPI`/`SUSPE`, `WAKEUPI`/`WAKEUPE`, `SOFI`/`SOFE`) |
+| `USB_COM_vect` | 11 | События endpoint'ов (EP0/EP1/EP2/EPx) | `UEINTX`/`UEINT`/`UEIENX` (`RXSTPI`, `RXOUTI`, `TXINI`, `FIFOCON`, `RWAL`, ...) |
 
 Типовой порядок инициализации (сверить с выбранным стеком):
 
@@ -254,6 +258,172 @@ datasheet ATmega32U4):
 4. Снять `FRZCLK`.
 5. Настроить EP0 (control, 64 байта) и разрешить прерывания.
 6. `UDCON = 0` (attach), дождаться bus reset и enumeration.
+
+После `UHWCON |= UVREGE` выдержать паузу стабилизации USB-регулятора до
+начала USB-обмена (например, `_delay_ms(1)`; точное время — по
+datasheet/errata); пауза между `UDCON.DETACH=1` и `DETACH=0` — по
+требованиям USB 2.0 и выбранного стека. `_delay_*` допустимы только на
+инициализации до `sei()` (см. §7.1).
+
+### 7.1. Заголовочные файлы USB-стека (avr-libc)
+
+Прошивка ATmega32U4 и собственный регистровый USB-стек используют четыре
+AVR-специфичных заголовка avr-libc (для `avr-gcc -mmcu=atmega32u4`; при
+сборке Clang с AVR-целью — совместимые заголовки avr-libc). Имена регистров,
+бит и векторов ниже сверены с `avr/iom32u4.h` (avr-libc 2.0.0) и datasheet
+ATmega32U4; перед сборкой сверить с установленной версией avr-libc и
+datasheet/errata.
+
+| Заголовок | Назначение в контексте ATmega32U4 | Где подключать |
+|---|---|---|
+| `<avr/io.h>` | Регистры и биты USB-периферии (`UHWCON`, `USBCON`, `USBSTA`, `PLLCSR`, `UDCON`, `UDINT`/`UDIEN`, `UENUM`, `UECONX`, `UECFG0X`/`UECFG1X`, `UEINTX`, `UEINT`/`UEIENX`, `UEDATX`, `UDADDR`), `_BV()` | `usb_core.c`, `usb_ep0.c`, `main.c`, заголовки с регистровыми интерфейсами |
+| `<util/delay.h>` | `_delay_ms()`/`_delay_us()` по `F_CPU`: пауза стабилизации USB-регулятора, тайминги detach/attach | только AVR-инициализация (`usb_core.c`, `main.c`) до `sei()` |
+| `<avr/interrupt.h>` | `ISR(USB_GEN_vect)`, `ISR(USB_COM_vect)`, `sei()`/`cli()`, критические секции | `usb_core.c` (ISR), `main.c` |
+| `<avr/pgmspace.h>` | `PROGMEM` для дескрипторов/строк во flash; `pgm_read_byte()`/`pgm_read_word()`/`memcpy_P()` | `descriptors.c/.h`, `usb_ep0.c` |
+
+#### `<avr/io.h>` — регистры USB-периферии
+
+`<avr/io.h>` по `-mmcu=atmega32u4` подключает `avr/iom32u4.h` и
+`avr/sfr_defs.h`: имена регистров/бит и макрос `_BV(bit)` (а также
+`bit_is_set()`, `bit_is_clear()`, `loop_until_bit_is_set()` и др.).
+
+| Регистр | Биты (имена из `iom32u4.h`) | Назначение |
+|---|---|---|
+| `UHWCON` | `UVREGE` | Включение внутреннего USB-регулятора 3,3 В |
+| `USBCON` | `USBE`, `FRZCLK`, `OTGPADE`, `VBUSTE` | Включение USB-контроллера, заморозка тактирования USB, питание площадки |
+| `USBSTA` | `VBUS`, `SPEED` | Состояние VBUS и скорости (чтение) |
+| `PLLCSR` | `PINDIV`, `PLLE`, `PLOCK` | PLL 48 МГц: предделитель, включение, захват |
+| `UDCON` | `DETACH`, `RMWKUP`, `LSM`, `RSTCPU` | Detach/attach, remote wakeup, low-speed, сброс CPU |
+| `UDINT` / `UDIEN` | `EORSTI`/`EORSTE`, `SUSPI`/`SUSPE`, `WAKEUPI`/`WAKEUPE`, `SOFI`/`SOFE`, `EORSMI`/`EORSME`, `UPRSMI`/`UPRSME` | Флаги/разрешение общих USB-прерываний |
+| `UENUM` | `UENUM_0`..`UENUM_2` | Выбор endpoint'а 0..6 для доступа к `UECONX`/`UECFG*`/`UEINTX`/`UEDATX` |
+| `UECONX` | `EPEN`, `RSTDT`, `STALLRQ`, `STALLRQC` | Включение/сброс/stall выбранного endpoint'а |
+| `UECFG0X` | `EPDIR`, `EPTYPE0`, `EPTYPE1` | Направление и тип передачи endpoint'а |
+| `UECFG1X` | `EPSIZE0`..`EPSIZE2`, `EPBK0`/`EPBK1`, `ALLOC` | Размер буфера, число банков, выделение DPRAM |
+| `UEINTX` | `RXSTPI`, `RXOUTI`, `TXINI`, `FIFOCON`, `RWAL`, `NAKINI`, `NAKOUTI`, `STALLEDI` | Флаги выбранного endpoint'а |
+| `UEINT` / `UEIENX` | `EPINT0`..`EPINT6` / `RXSTPE`, `RXOUTE`, `TXINE`, `NAKINE`, `FLERRE`, `STALLEDE`, `NAKOUTE` | Флаги/разрешение прерываний endpoint'ов |
+| `UEDATX` | `DAT0`..`DAT7` | Данные FIFO выбранного endpoint'а |
+| `UDADDR` | `UADD0`..`UADD6`, `ADDEN` | Адрес устройства и его применение |
+
+Важно:
+
+- В `iom32u4.h` регистр адреса устройства называется **`UDADDR`**, а не
+  `UADDR`; биты — `UADD0`..`UADD6` и `ADDEN`.
+- Номера бит не хардкодить: использовать имена из `<avr/io.h>` и `_BV()`;
+  например, `USBCON.FRZCLK` — бит 5 (сверить `iom32u4.h`/datasheet), а не
+  произвольное значение. Если в проекте есть собственные константы бит,
+  проверять их на этапе компиляции (`_Static_assert`/`static_assert`)
+  против `_BV(...)` из `<avr/io.h>`.
+- `UECONX`/`UECFG*`/`UEINTX`/`UEDATX` относятся к endpoint'у, выбранному
+  через `UENUM`; менять `UENUM` в критических секциях с учётом прерываний
+  (`cli()`/`sei()`). `UDADDR` — регистр уровня устройства (адрес USB),
+  от `UENUM` не зависит.
+
+#### `<util/delay.h>` — задержки на этапе инициализации
+
+- `_delay_ms()`/`_delay_us()` — busy-wait по `F_CPU`; аргумент должен быть
+  константой времени компиляции, оптимизация включена (`-Os`/`-O2`). Без
+  `F_CPU` avr-libc предупреждает и подставляет 1 МГц; при отключённой
+  оптимизации — предупреждение и неверные задержки.
+- `F_CPU` задаётся под кварц: 16 МГц — `-DF_CPU=16000000UL` (с `PINDIV`),
+  8 МГц (Pro Micro 3.3V) — `-DF_CPU=8000000UL`. Заголовок с `F_CPU`
+  (`atmega32u4-usb-config.h` или `-DF_CPU=...`) подключать **до**
+  `<util/delay.h>`.
+- Применение: пауза стабилизации внутреннего USB-регулятора после
+  `UHWCON |= UVREGE` (например, `_delay_ms(1)`; точное время сверить с
+  datasheet/errata), тайминги detach/attach через `UDCON`, короткие паузы
+  инициализации. Допустимо только до `sei()`.
+- Не использовать в `USB_GEN_vect`/`USB_COM_vect` и в главном цикле:
+  блокирующая задержка задерживает обслуживание USB-прерываний/endpoint'ов
+  и обмен отчётами. Таймауты ожидания `PLOCK`, `RWAL`, `TXINI` и т.п. —
+  ограниченный цикл/счётчик (как в примере `atmega32u4-hid-example.c`), а
+  не `_delay_ms()`.
+
+#### `<avr/interrupt.h>` — прерывания и критические секции
+
+- `ISR(USB_GEN_vect)` — общие события USB (вектор 10 в `iom32u4.h`):
+  сброс шины (`EORSTI`), suspend (`SUSPI`), resume/wakeup (`WAKEUPI`),
+  SOF (`SOFI`) и др. Флаги — `UDINT`, разрешение — `UDIEN` (`EORSTE`,
+  `SUSPE`, `WAKEUPE`, `SOFE`, ...).
+- `ISR(USB_COM_vect)` — события endpoint'ов (вектор 11): EP0/EP1/EP2 и
+  другие; номер endpoint'а — по `UEINT` (`EPINT0`..`EPINT6`), флаги —
+  `UEINTX` (`RXSTPI`, `RXOUTI`, `TXINI`, `FIFOCON`, `RWAL`, ...),
+  разрешение — `UEIENX` (`RXSTPE`, `RXOUTE`, `TXINE`, ...).
+- Имена векторов сверять с `avr/iom32u4.h` и datasheet (раздел
+  Interrupts); не использовать числовые номера векторов и устаревший
+  `SIGNAL()`.
+- `sei()`/`cli()` управляют глобальным флагом прерываний. Типовой порядок:
+  `cli()` на время настройки USB/PLL/endpoint'ов, `sei()` после разрешения
+  конкретных источников (`UDIEN`/`UEIENX`) и инициализации стека. Для
+  коротких критических секций вокруг общих данных (буферы отчётов,
+  кольцевой буфер) сохранять/восстанавливать `SREG`:
+  ```c
+  uint8_t sreg = SREG;
+  cli();
+  /* критическая секция */
+  SREG = sreg;
+  ```
+  (`SREG` определён в `<avr/io.h>`, поэтому подключать оба заголовка.)
+- Обработчики `ISR()` — короткие: прочитать/сбросить флаги, перенести
+  данные между `UEDATX` и буфером, выставить флаг для главного цикла.
+  Без `_delay_ms()`/`_delay_us()`, длинных циклов и тяжёлой логики;
+  сброс флагов — по правилам `UDINT`/`UEINTX` из datasheet.
+
+#### `<avr/pgmspace.h>` — дескрипторы и строки во flash
+
+- ATmega32U4 — Harvard-архитектура: 32 КБ flash и 2,5 КБ SRAM. Константы
+  (device/config/interface/HID/endpoint/string/report descriptors,
+  UTF-16LE строки) размещать во flash через `PROGMEM`; иначе `const`-массивы
+  на AVR занимают SRAM (`.rodata`/`data`), которой мало.
+- Чтение из flash: `pgm_read_byte()`, `pgm_read_word()`, `pgm_read_dword()`,
+  `memcpy_P()` (а также `strlen_P()`/`strcmp_P()` для строк). Для 16-битных
+  полей дескрипторов (`wTotalLength`, `wDescriptorLength`, `wMaxPacketSize`)
+  `pgm_read_word()` читает little-endian, как в USB-дескрипторах.
+- Прямое разыменование `PROGMEM`-указателя на AVR недопустимо:
+  `desc[i]` или `*(const uint8_t *)desc` прочитает SRAM по тому же адресу и
+  вернёт неверные данные. Использовать `pgm_read_byte(&desc[i])` или
+  `memcpy_P(buf, desc, len)`.
+- При отдаче дескриптора через EP0 копировать байты из flash в `UEDATX`
+  (или в небольшой SRAM-буфер через `memcpy_P()`), а не передавать
+  flash-указатель в `memcpy()`/`memcmp()`.
+- ATmega32U4 имеет 32 КБ flash (<64 КБ), поэтому достаточно near-функций
+  `pgm_read_byte()`/`memcpy_P()`; far-варианты `_PF` не нужны.
+- Контроль памяти: `avr-size firmware.elf` — `text` (flash) и
+  `data + bss` (SRAM) должны помещаться в 32 КБ (с учётом загрузчика) и
+  2,5 КБ соответственно.
+- Пример:
+  ```c
+  static const uint8_t report_desc[] PROGMEM = { /* ... */ };
+  uint8_t b = pgm_read_byte(&report_desc[0]);
+  uint16_t w = pgm_read_word(&config_desc[offset]);
+  uint8_t buf[8];
+  memcpy_P(buf, report_desc, sizeof(buf));
+  ```
+
+#### Ограничения и переносимость
+
+- Все четыре заголовка — AVR-специфичные (avr-libc). Подключать их только
+  в AVR-исходниках прошивки; host-утилиты (`hidraw-example.c`,
+  `libusb-hid-example.c`) и переносимые модули (`ring_buffer.[ch]` и т.п.)
+  собираются обычным компилятором без avr-libc — только `<stdint.h>`,
+  `<stdbool.h>` и стандартная библиотека C.
+- Не хардкодить адреса/биты регистров и номера векторов: использовать
+  имена из `<avr/io.h>`/`<avr/interrupt.h>` и `_BV()`, сверяя с
+  установленной avr-libc и datasheet/errata ATmega32U4.
+- `_delay_ms()`/`_delay_us()` — только на инициализации до `sei()`, не в
+  `ISR()` и не в главном цикле; таймауты ожидания флагов — счётчиком.
+- Дескрипторы/строки в `PROGMEM` читать только через `pgm_read_*()`/
+  `memcpy_P()`; прямое разыменование на AVR даёт неверные данные.
+- `F_CPU` должен соответствовать кварцу (16 МГц / 8 МГц) и быть определён
+  до `<util/delay.h>`; иначе тайминги PLL/detach/attach неверны.
+- Заголовок `atmega32u4-descriptors.h` с `PROGMEM` — AVR-специфичный;
+  для host-проверок использовать `hid-common.h`/`descriptors-keyboard.c`
+  или отдельные переносимые копии.
+
+Источники: datasheet ATmega32U4 (Microchip) — разделы Memory (Flash/SRAM),
+PLL, USB controller, Interrupts; errata ATmega32U4; документация avr-libc
+(`<avr/io.h>`, `<util/delay.h>`, `<avr/interrupt.h>`, `<avr/pgmspace.h>`,
+`avr/iom32u4.h`); USB 2.0/3.x и USB HID 1.11/1.12 — формат дескрипторов,
+хранимых во flash.
 
 ## 8. Тактирование, PLL, fuse/lock и загрузчик
 
@@ -349,11 +519,13 @@ Caterina (Leonardo/Pro Micro):
 | Шина | `usbmon`, Wireshark | Может требовать root/debugfs |
 | HID-утилиты | `hid-recorder`, `hid-decode`, `usbhid-dump` | Чтение отчётов и разбор report descriptor |
 
-Пример сборки (только сборка; прошивка — только с явного подтверждения пользователя):
+Пример сборки (только сборка; прошивка — только с явного подтверждения
+пользователя; `-Os`/`-O2` обязательны для `_delay_ms()`/`_delay_us()`):
 
 ```bash
 avr-gcc -mmcu=atmega32u4 -DF_CPU=16000000UL -Os -Wall -Wextra \
     -o firmware.elf main.c
+avr-size firmware.elf   # text (flash) / data+bss (SRAM, 2,5 КБ)
 avr-objcopy -O ihex firmware.elf firmware.hex
 # Прошивка — только после подтверждения и проверки порта/загрузчика:
 # avrdude -c avr109 -p m32u4 -P /dev/ttyACM0 -U flash:w:firmware.hex:i
@@ -440,7 +612,14 @@ dmesg | grep -iE 'usb|hid|usbhid|full-speed|low-speed|caterina|cdc_acm|ttyACM|hi
 
 - [ ] Идентифицированы плата, MCU (ATmega32U4?) и кварц: 16 МГц или 8 МГц.
 - [ ] Выбран стек: LUFA, Arduino USB core или собственный регистровый (не TinyUSB для AVR).
-- [ ] `F_CPU` соответствует кварцу (16000000UL / 8000000UL).
+- [ ] `F_CPU` соответствует кварцу (16000000UL / 8000000UL) и определён до `<util/delay.h>`.
+- [ ] AVR-исходники используют `<avr/io.h>`, `<util/delay.h>`, `<avr/interrupt.h>`,
+      `<avr/pgmspace.h>`; host-утилиты и переносимые модули — без avr-libc.
+- [ ] `_delay_ms()`/`_delay_us()` — только на инициализации до `sei()`; в ISR и
+      главном цикле нет блокирующих задержек; таймауты `PLOCK`/`RWAL` — счётчиком.
+- [ ] Дескрипторы/строки в `PROGMEM` и читаются через `pgm_read_byte()`/`memcpy_P()`;
+      `avr-size` проверен (flash/SRAM); `ISR(USB_GEN_vect)`/`ISR(USB_COM_vect)` и
+      `UDIEN`/`UEIENX` согласованы.
 - [ ] PLL настроена: `UHWCON.UVREGE`, `USBCON.USBE|FRZCLK`, `PLLCSR` (PINDIV для 16 МГц),
       `PLLE`, ожидание `PLOCK`, снятие `FRZCLK`.
 - [ ] `UDCON` detach/attach выполнен; после attach проходит enumeration.
@@ -466,6 +645,8 @@ dmesg | grep -iE 'usb|hid|usbhid|full-speed|low-speed|caterina|cdc_acm|ttyACM|hi
 
 - Datasheet ATmega32U4 (Microchip) и errata ATmega32U4; официальные app notes
   Microchip/Atmel; при расхождении приоритет у datasheet/errata.
+- Документация avr-libc: `<avr/io.h>`, `<util/delay.h>`, `<avr/interrupt.h>`,
+  `<avr/pgmspace.h>`; заголовок `avr/iom32u4.h` (имена регистров/бит/векторов).
 - Спецификации USB 2.0/3.x, USB HID 1.11/1.12, USB HID Usage Tables.
 - Документация LUFA (Lightweight USB Framework for AVRs), Arduino USB core
   (`USBAPI.h`, `PluggableUSB`, `HID.h`), документация загрузчика Caterina;

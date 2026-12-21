@@ -22,6 +22,13 @@
  *   - дескрипторы нейтральны к стеку: это массивы uint8_t и таблица
  *     usb_descriptor_set_t; приведение к структурам LUFA/Arduino — на
  *     стороне выбранного стека (сверить с его документацией);
+ *   - на AVR (__AVR__) массивы дескрипторов размещаются во flash через
+ *     PROGMEM (<avr/pgmspace.h>): читать их только через pgm_read_byte()/
+ *     pgm_read_word()/memcpy_P(), прямое разыменование PROGMEM-указателя
+ *     на AVR недопустимо; для host-проверок PROGMEM пуст;
+ *   - таблица usb_descriptor_set_t — указатели на дескрипторы (небольшая,
+ *     в SRAM); при отдаче дескриптора через EP0 копировать байты из flash
+ *     через pgm_read_byte()/memcpy_P() в UEDATX/буфер;
  *   - report descriptor совпадает с report-descriptor-keyboard.hex
  *     (63 байта = 0x3F) и с descriptors-keyboard.c;
  *   - прошивка/erase/запись fuse — только с подтверждением пользователя.
@@ -34,6 +41,13 @@
 #define ATMEGA32U4_DESCRIPTORS_H
 
 #include <stdint.h>
+
+#if defined(__AVR__)
+#include <avr/pgmspace.h>
+#define ATMEGA32U4_DESC_PROGMEM         PROGMEM
+#else
+#define ATMEGA32U4_DESC_PROGMEM         /* host-проверка: без avr-libc */
+#endif
 
 #include "hid-common.h"
 #include "atmega32u4-usb-config.h"
@@ -57,7 +71,8 @@
 /* =========================================================================
  * Device descriptor (18 байт)
  * ========================================================================= */
-static const uint8_t atmega32u4_hid_device_desc[] ATMEGA32U4_DESC_UNUSED = {
+static const uint8_t atmega32u4_hid_device_desc[] ATMEGA32U4_DESC_UNUSED
+    ATMEGA32U4_DESC_PROGMEM = {
     USB_DEVICE_DESC_LEN,                        /* bLength = 18 */
     USB_DESC_TYPE_DEVICE,                       /* bDescriptorType = 0x01 */
     USB_U16_LO(USB_BCD_USB_2_0),                /* bcdUSB LSB = 0x00 */
@@ -85,7 +100,8 @@ static const uint8_t atmega32u4_hid_device_desc[] ATMEGA32U4_DESC_UNUSED = {
  * Output: 1 байт (5 LED + 3 padding)
  * Совпадает с report-descriptor-keyboard.hex.
  * ========================================================================= */
-static const uint8_t atmega32u4_hid_report_desc[] ATMEGA32U4_DESC_UNUSED = {
+static const uint8_t atmega32u4_hid_report_desc[] ATMEGA32U4_DESC_UNUSED
+    ATMEGA32U4_DESC_PROGMEM = {
     HID_ITEM_USAGE_PAGE, HID_USAGE_PAGE_GENERIC_DESKTOP,       /* 05 01 */
     HID_ITEM_USAGE, HID_USAGE_KEYBOARD,                        /* 09 06 */
     HID_ITEM_COLLECTION, HID_COLLECTION_APPLICATION,           /* A1 01 */
@@ -133,7 +149,8 @@ static const uint8_t atmega32u4_hid_report_desc[] ATMEGA32U4_DESC_UNUSED = {
     (USB_CONFIGURATION_DESC_LEN + USB_INTERFACE_DESC_LEN + \
      USB_HID_DESC_LEN + USB_ENDPOINT_DESC_LEN)
 
-static const uint8_t atmega32u4_hid_config_desc[] ATMEGA32U4_DESC_UNUSED = {
+static const uint8_t atmega32u4_hid_config_desc[] ATMEGA32U4_DESC_UNUSED
+    ATMEGA32U4_DESC_PROGMEM = {
     /* Configuration descriptor */
     USB_CONFIGURATION_DESC_LEN,                 /* 09: bLength */
     USB_DESC_TYPE_CONFIGURATION,                /* 02: CONFIGURATION */
@@ -180,14 +197,16 @@ static const uint8_t atmega32u4_hid_config_desc[] ATMEGA32U4_DESC_UNUSED = {
 /* =========================================================================
  * String descriptors (0 — язык, 1 — производитель, 2 — продукт, 3 — серия)
  * ========================================================================= */
-static const uint8_t atmega32u4_hid_string_lang_desc[] ATMEGA32U4_DESC_UNUSED = {
+static const uint8_t atmega32u4_hid_string_lang_desc[] ATMEGA32U4_DESC_UNUSED
+    ATMEGA32U4_DESC_PROGMEM = {
     0x04u,                                      /* bLength = 4 */
     USB_DESC_TYPE_STRING,                       /* 03: STRING */
     USB_U16_LO(USB_LANGID_ENGLISH_US),          /* 09 */
     USB_U16_HI(USB_LANGID_ENGLISH_US)           /* 04: 0x0409 */
 };
 
-static const uint8_t atmega32u4_hid_string_manufacturer_desc[] ATMEGA32U4_DESC_UNUSED = {
+static const uint8_t atmega32u4_hid_string_manufacturer_desc[] ATMEGA32U4_DESC_UNUSED
+    ATMEGA32U4_DESC_PROGMEM = {
     USB_STRING_DESC_LEN(4),                     /* 0A: 2 + 4*2 */
     USB_DESC_TYPE_STRING,                       /* 03: STRING */
     0x41u, 0x00u,                               /* 'A' */
@@ -196,7 +215,8 @@ static const uint8_t atmega32u4_hid_string_manufacturer_desc[] ATMEGA32U4_DESC_U
     0x45u, 0x00u                                /* 'E' */
 };
 
-static const uint8_t atmega32u4_hid_string_product_desc[] ATMEGA32U4_DESC_UNUSED = {
+static const uint8_t atmega32u4_hid_string_product_desc[] ATMEGA32U4_DESC_UNUSED
+    ATMEGA32U4_DESC_PROGMEM = {
     USB_STRING_DESC_LEN(18),                    /* 26: 2 + 18*2 */
     USB_DESC_TYPE_STRING,                       /* 03: STRING */
     0x41u, 0x00u, 0x54u, 0x00u, 0x6Du, 0x00u,   /* "ATm" */
@@ -209,7 +229,8 @@ static const uint8_t atmega32u4_hid_string_product_desc[] ATMEGA32U4_DESC_UNUSED
     0x4Bu, 0x00u, 0x62u, 0x00u, 0x64u, 0x00u    /* "Kbd" */
 };
 
-static const uint8_t atmega32u4_hid_string_serial_desc[] ATMEGA32U4_DESC_UNUSED = {
+static const uint8_t atmega32u4_hid_string_serial_desc[] ATMEGA32U4_DESC_UNUSED
+    ATMEGA32U4_DESC_PROGMEM = {
     USB_STRING_DESC_LEN(4),                     /* 0A: 2 + 4*2 */
     USB_DESC_TYPE_STRING,                       /* 03: STRING */
     0x30u, 0x00u, 0x30u, 0x00u,                 /* "00" */
