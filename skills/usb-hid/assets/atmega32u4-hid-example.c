@@ -24,9 +24,12 @@
  *     (раздел USB controller и PLL) и errata.
  *
  * Что делает пример:
+ *   - раннее отключение Watchdog (секция .init3) для защиты от циклического
+ *     ребута после загрузчика Caterina;
  *   - инициализация тактирования USB и PLL (16 МГц -> PINDIV -> 48 МГц);
- *     пауза стабилизации UVREGE и задержка detach/attach через _delay_ms()
- *     (только на инициализации до sei());
+ *     включение стабилизатора UVREGE (пауза 2 мс), USBCON (USBE|FRZCLK|OTGPADE),
+ *     настройка PLL, ожидание PLOCK и снятие FRZCLK;
+ *     задержка detach/attach через _delay_ms() (только на инициализации до sei());
  *   - attach/detach через UDCON;
  *   - обработчик HID class requests (GET/SET_REPORT, GET/SET_IDLE,
  *     GET/SET_PROTOCOL) — заглушка для стека;
@@ -41,6 +44,7 @@
  * ../references/firmware-mcu.md, ../references/hid-requests.md.
  */
 #include <avr/io.h>
+#include <avr/wdt.h>
 #include <avr/interrupt.h>
 #include <avr/pgmspace.h>
 #include <stdint.h>
@@ -91,33 +95,39 @@ static uint8_t hid_idle_rate;                        /* duration из SET_IDLE *
 static uint8_t hid_protocol = HID_PROTOCOL_DEFAULT;  /* boot/report */
 
 /* =========================================================================
+ * Раннее отключение Watchdog (секция .init3)
+ *
+ * Загрузчик Caterina (Leonardo / Pro Micro) оставляет WDT активным с таймаутом
+ * ~15 мс. Сброс MCUSR и wdt_disable() в секции .init3 выполняются до инициализации
+ * глобальных переменных C-рантайма и до main(), гарантируя защиту от бесконечного
+ * цикла перезагрузок при наличии задержек стабилизации PLL/USB.
+ * ========================================================================= */
+void wdt_init(void) __attribute__((naked)) __attribute__((section(".init3")));
+void wdt_init(void) {
+    MCUSR = 0;
+    wdt_disable();
+}
+
+/* =========================================================================
  * usb_clock_and_pll_init — тактирование USB и PLL (48 МГц)
  *
  * Последовательность по datasheet ATmega32U4:
- *   1. UHWCON.UVREGE — включить внутренний USB-регулятор 3.3 В;
- *   2. USBCON.USBE | FRZCLK — включить USB-контроллер и заморозить
- *      тактирование USB на время настройки PLL;
- *   3. PLLCSR: выставить PINDIV для 16 МГц (для 8 МГц — не выставлять)
- *      и PLLE;
- *   4. дождаться PLLCSR.PLOCK (PLL захвачена, 48 МГц);
+ *   1. UHWCON.UVREGE — включить внутренний стабилизатор 3.3 В (пауза ~2 мс);
+ *   2. USBCON = USBE | FRZCLK | OTGPADE — включить USB-контроллер, OTG-площадку
+ *      и заморозить тактирование на время разгона PLL;
+ *   3. PLLCSR: выставить PINDIV для 16 МГц (для 8 МГц — 0) и запустить PLLE;
+ *   4. дождаться PLLCSR.PLOCK (PLL захвачена, 48 МГц) с таймаутом;
  *   5. снять USBCON.FRZCLK — USB-контроллер начинает тактироваться.
- *
- * ВНИМАНИЕ: порядок и биты сверить с datasheet ATmega32U4 (§PLL и
- * USB controller), errata и выбранным стеком (LUFA USB_OPT_PLLCFG,
- * Arduino USB core). Не копировать последовательность из сторонних
- * GPL-примеров; ниже — самостоятельная реализация по datasheet.
  * ========================================================================= */
 static void usb_clock_and_pll_init(void) {
-    /* 1. Внутренний регулятор 3.3 В для USB-площадки (сверить схему:
-     *    у части плат используется внешний LDO). */
+    /* 1. Внутренний регулятор 3.3 В для USB-площадки. */
     UHWCON |= UHWCON_UVREGE;
 
-    /* Пауза стабилизации внутреннего USB-регулятора 3,3 В (до sei();
-     * точное время сверить с datasheet/errata ATmega32U4). */
-    _delay_ms(ATMEGA32U4_USB_REG_SETTLE_MS);
+    /* Пауза стабилизации внутреннего USB-регулятора 3,3 В (~2 мс до sei()). */
+    _delay_ms(2);
 
-    /* 2. Включить USB-контроллер и заморозить USB-тактирование. */
-    USBCON |= (USBCON_USBE | USBCON_FRZCLK);
+    /* 2. Включить USB-контроллер, OTG-площадку и заморозить USB-тактирование. */
+    USBCON = (uint8_t)(USBCON_USBE | USBCON_FRZCLK | USBCON_OTGPADE);
 
     /* 3. Настроить PLL: предделитель по F_CPU (16 МГц -> PINDIV,
      *    8 МГц -> без деления) и включить PLL. */

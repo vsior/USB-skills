@@ -3,7 +3,7 @@
 ## 1. Назначение репозитория
 
 Коллекция **Agent Skills** для работы с USB-устройствами: разработка прошивок, дескрипторы и enumeration, HID, отладка на Linux, host-утилиты.
-Формат совместим с [skills.sh](https://www.skills.sh/) / `npx skills`: каждый скилл — `skills/<name>/SKILL.md`.
+Формат совместим с [skills.sh](https://www.skills.sh/) / `npx skills`: каждый скилл — `skills/<name>/SKILL.md`. Обновление `npx skills add vsior/USB-skills --yes` запустить после комита.
 
 ## 2. Обязательное правило до начала любой работы
 

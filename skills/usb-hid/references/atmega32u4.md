@@ -252,18 +252,25 @@ datasheet ATmega32U4):
 
 Типовой порядок инициализации (сверить с выбранным стеком):
 
-1. `UHWCON |= UVREGE` — включить USB-регулятор 3,3 В (если используется).
-2. `USBCON |= USBE | FRZCLK` — включить USB и заморозить тактирование.
-3. Настроить `PLLCSR` (PINDIV для 16 МГц, PLLE) и дождаться `PLOCK`.
-4. Снять `FRZCLK`.
-5. Настроить EP0 (control, 64 байта) и разрешить прерывания.
-6. `UDCON = 0` (attach), дождаться bus reset и enumeration.
+0. **Отключение Watchdog в секции `.init3`** (критично для Caterina!):
+   Загрузчик Caterina оставляет WDT включенным (~15 мс). Функция в `.init3`
+   (`MCUSR = 0; wdt_disable();`) гарантирует отключение до любых задержек
+   в `main()`, иначе MCU уйдет в циклический ребут и не обнаружится хостом.
+1. `UHWCON |= (1 << UVREGE);` — включить внутренний стабилизатор 3.3 В для USB PHY.
+   Выдержать паузу стабилизации ~2 мс (`_delay_ms(2)`).
+2. `USBCON = (1 << USBE) | (1 << FRZCLK) | (1 << OTGPADE);` — включить USB-контроллер,
+   заморозить тактирование на время разгона PLL и включить питание OTG/USB-площадки.
+3. Настройка и запуск PLL: `PLLCSR = (1 << PINDIV);` для кварца 16 МГц (или `0` для 8 МГц);
+   запуск `PLLCSR |= (1 << PLLE);`.
+4. Дождаться захвата PLL: опрос флага `PLLCSR & (1 << PLOCK)` с защитным счетчиком-таймаутом
+   (предотвращает глухое зависание при сбое тактирования).
+5. Снять заморозку тактирования USB: `USBCON &= ~(1 << FRZCLK);`.
+6. Настроить EP0 (Control, 64 байта, single bank) и разрешить необходимые прерывания.
+7. Программное подключение к шине (Attach): выставить `UDCON |= (1 << DETACH);`, выдержать
+   короткую паузу (~10 мс) для чистого сброса состояния хостом, затем `UDCON = 0;` (сброс `DETACH`),
+   после чего хост выполняет bus reset и начинает enumeration.
 
-После `UHWCON |= UVREGE` выдержать паузу стабилизации USB-регулятора до
-начала USB-обмена (например, `_delay_ms(1)`; точное время — по
-datasheet/errata); пауза между `UDCON.DETACH=1` и `DETACH=0` — по
-требованиям USB 2.0 и выбранного стека. `_delay_*` допустимы только на
-инициализации до `sei()` (см. §7.1).
+`_delay_*` допустимы только на этапе инициализации до `sei()` (см. §7.1).
 
 ### 7.1. Заголовочные файлы USB-стека (avr-libc)
 
@@ -277,6 +284,7 @@ datasheet/errata.
 | Заголовок | Назначение в контексте ATmega32U4 | Где подключать |
 |---|---|---|
 | `<avr/io.h>` | Регистры и биты USB-периферии (`UHWCON`, `USBCON`, `USBSTA`, `PLLCSR`, `UDCON`, `UDINT`/`UDIEN`, `UENUM`, `UECONX`, `UECFG0X`/`UECFG1X`, `UEINTX`, `UEINT`/`UEIENX`, `UEDATX`, `UDADDR`), `_BV()` | `usb_core.c`, `usb_ep0.c`, `main.c`, заголовки с регистровыми интерфейсами |
+| `<avr/wdt.h>` | Раннее отключение Watchdog через `wdt_disable()` в секции `.init3` (защита от циклического ребута Caterina) | `main.c` / файл инициализации |
 | `<util/delay.h>` | `_delay_ms()`/`_delay_us()` по `F_CPU`: пауза стабилизации USB-регулятора, тайминги detach/attach | только AVR-инициализация (`usb_core.c`, `main.c`) до `sei()` |
 | `<avr/interrupt.h>` | `ISR(USB_GEN_vect)`, `ISR(USB_COM_vect)`, `sei()`/`cli()`, критические секции | `usb_core.c` (ISR), `main.c` |
 | `<avr/pgmspace.h>` | `PROGMEM` для дескрипторов/строк во flash; `pgm_read_byte()`/`pgm_read_word()`/`memcpy_P()` | `descriptors.c/.h`, `usb_ep0.c` |
@@ -468,6 +476,18 @@ Caterina (Leonardo/Pro Micro):
 - после сброса устройство появляется как CDC ACM (`/dev/ttyACM*`), а не как HID;
 - прошивка: `avrdude -c avr109 -p m32u4 -P /dev/ttyACM* -U flash:w:file.hex:i`
   (порт и имя файла подставить свои; запускать только с подтверждением);
+- **Грабля с Watchdog**: Caterina передаёт управление приложению с включённым сторожевым
+  таймером WDT на ~15 мс. В `main()` без раннего отключения прошивка не успевает
+  пройти инициализацию и задержки `_delay_ms()`. Обязательно в коде прошивки:
+  ```c
+  #include <avr/wdt.h>
+  void wdt_init(void) __attribute__((naked)) __attribute__((section(".init3")));
+  void wdt_init(void) {
+      MCUSR = 0;
+      wdt_disable();
+  }
+  ```
+  Это гарантирует снятие WDT до инициализации C-рантайма и входа в `main()`.
 - VID/PID загрузчика отличаются от VID/PID скетча и зависят от платы/ревизии —
   проверять `lsusb -v`; у клонов Pro Micro загрузчик может отличаться
   (DFU, собственный), тогда команда/способ входа другие;
@@ -620,9 +640,13 @@ dmesg | grep -iE 'usb|hid|usbhid|full-speed|low-speed|caterina|cdc_acm|ttyACM|hi
 - [ ] Дескрипторы/строки в `PROGMEM` и читаются через `pgm_read_byte()`/`memcpy_P()`;
       `avr-size` проверен (flash/SRAM); `ISR(USB_GEN_vect)`/`ISR(USB_COM_vect)` и
       `UDIEN`/`UEIENX` согласованы.
-- [ ] PLL настроена: `UHWCON.UVREGE`, `USBCON.USBE|FRZCLK`, `PLLCSR` (PINDIV для 16 МГц),
-      `PLLE`, ожидание `PLOCK`, снятие `FRZCLK`.
-- [ ] `UDCON` detach/attach выполнен; после attach проходит enumeration.
+- [ ] Watchdog отключен в `.init3` (`MCUSR = 0; wdt_disable();`) для предотвращения
+      циклического сброса после загрузчика Caterina.
+- [ ] PLL и USB PHY настроены: `UHWCON |= (1 << UVREGE)` (пауза 2 мс),
+      `USBCON = (1 << USBE) | (1 << FRZCLK) | (1 << OTGPADE)`,
+      `PLLCSR` (PINDIV для 16 МГц, PLLE), ожидание `PLOCK` с таймаутом, снятие `FRZCLK`.
+- [ ] `UDCON` detach/attach выполнен (`UDCON |= (1 << DETACH)` -> пауза -> `UDCON = 0`);
+      после attach проходит enumeration.
 - [ ] EP0 control настроена; `bMaxPacketSize0` (8/16/32/64) совпадает с EP0 и стеком.
 - [ ] Дескрипторы: `bcdUSB 0x0200`, `bInterfaceClass=0x03`, HID `0x21`, report `0x22`,
       interrupt IN `0x81`, `wMaxPacketSize` 1..64, `bInterval` 1..255 (типично 1..10).
