@@ -1,13 +1,13 @@
 # USB-skills
 
 Набор [Agent Skills](https://www.skills.sh/) для разработки, отладки и reverse-engineering USB-устройств на Linux (C/Clang).
-Первый скилл — [`skills/usb-hid`](skills/usb-hid/SKILL.md) (готов, v0.5.2; включая Arduino Nano v3.0/ATmega328PB — V-USB vs USB-UART, и ATmega32U4 — native USB FS: Leonardo/Pro Micro/Teensy, заголовки avr-libc); далее планируются другие USB-скиллы (см. [`docs/ROADMAP.md`](docs/ROADMAP.md)).
+Первый скилл — [`skills/usb-hid`](skills/usb-hid/SKILL.md) (готов, v0.5.3; включая Arduino Nano v3.0/ATmega328PB — V-USB vs USB-UART, и ATmega32U4 — native USB FS: Leonardo/Pro Micro/Teensy, заголовки avr-libc, фикс Watchdog и последовательности инициализации USB); далее планируются другие USB-скиллы (см. [`docs/ROADMAP.md`](docs/ROADMAP.md)).
 
 ## Скиллы
 
 | Скилл | Статус | Назначение |
 |---|---|---|
-| [`usb-hid`](skills/usb-hid/SKILL.md) | ✅ готов, v0.5.2 | Сквозной процесс USB-HID: требования → выбор MCU → дескрипторы → report descriptor → прошивка → enumeration → Linux host → отладка; включая Arduino Nano v3.0/ATmega328PB (V-USB vs USB-UART) и ATmega32U4 (native USB FS: Leonardo/Pro Micro/Teensy, заголовки avr-libc) |
+| [`usb-hid`](skills/usb-hid/SKILL.md) | ✅ готов, v0.5.3 | Сквозной процесс USB-HID: требования → выбор MCU → дескрипторы → report descriptor → прошивка → enumeration → Linux host → отладка; включая Arduino Nano v3.0/ATmega328PB (V-USB vs USB-UART) и ATmega32U4 (native USB FS: Leonardo/Pro Micro/Teensy, заголовки avr-libc, WDT disable, USB init sequence, KISS) |
 
 ## Структура репозитория
 
@@ -42,6 +42,9 @@ USB-skills/
 
 - **Маршрут end-to-end** (этапы 0–9): требования, выбор MCU, инструменты, дескрипторы, report
   descriptor, прошивка, enumeration, Linux host, обмен отчётами, отладка/приёмка.
+- **Базовый принцип KISS / простое устройство по умолчанию**: 1 конфигурация, 1 интерфейс,
+  минимальный скелет Control EP0 + Interrupt IN/OUT, лаконичный Report Descriptor без лишних
+  Report ID, прямой код без тяжелых абстракций и оверинжиниринга.
 - **Ветка Arduino Nano v3.0 / ATmega328PB**: USB-UART мост (виртуальный COM-порт, не HID)
   vs V-USB low-speed HID с аппаратной доработкой (D+ PD2/INT0, D− PD4, pull-up на D−,
   стабилитроны, кварц 16 МГц), fuse/загрузчик и диагностика.
@@ -49,8 +52,9 @@ USB-skills/
   3.3V/8MHz, Teensy 2.0; встроенный USB 2.0 FS контроллер (DPRAM 1 КБ, EP0 + EP1..EP6,
   PLL 48 МГц), стеки LUFA/Arduino USB core, дескрипторы HID (`bcdUSB 0x0200`,
   `wMaxPacketSize ≤ 64`), загрузчик Caterina (двойной сброс, `/dev/ttyACM*`,
-  `avrdude -c avr109`), заголовки avr-libc для USB-стека (`<avr/io.h>`,
-  `<util/delay.h>`, `<avr/interrupt.h>`, `<avr/pgmspace.h>`), диагностика
+  `avrdude -c avr109`), отключение сторожевого таймера (WDT) на раннем этапе старта (`.init3` / `MCUSR = 0; wdt_disable();`) во избежание бутлупа,
+  строгая последовательность инициализации USB (`REGCR`, `USBCON = (1<<USBE)|(1<<FRZCLK)`, `PLLCSR`, `USBCON &= ~(1<<FRZCLK)`, `UDCON = 0`),
+  заголовки avr-libc для USB-стека (`<avr/io.h>`, `<avr/wdt.h>`, `<util/delay.h>`, `<avr/interrupt.h>`, `<avr/pgmspace.h>`), диагностика
   (`speed=12`, `bInterfaceClass=03`).
 - **`references/`**: [`end-to-end.md`](skills/usb-hid/references/end-to-end.md),
   [`hid-descriptors.md`](skills/usb-hid/references/hid-descriptors.md),

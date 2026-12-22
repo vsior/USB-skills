@@ -4,7 +4,7 @@ description: Use when working with USB HID devices end-to-end — requirements, 
 license: MIT
 metadata:
   author: vsior
-  version: 0.5.2
+  version: 0.5.3
 ---
 
 # USB HID: сквозной процесс создания и взаимодействия с устройством
