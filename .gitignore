@@ -32,3 +32,8 @@ __pycache__/
 .pytest_cache/
 *.tmp
 *.log
+
+# npx skills local install artifacts
+.agents/
+.claude/
+skills-lock.json
