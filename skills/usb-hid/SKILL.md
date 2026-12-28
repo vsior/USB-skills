@@ -4,7 +4,7 @@ description: Use when working with USB HID devices end-to-end — requirements, 
 license: MIT
 metadata:
   author: vsior
-  version: 0.5.3
+  version: 0.5.4
 ---
 
 # USB HID: сквозной процесс создания и взаимодействия с устройством
@@ -222,6 +222,23 @@ report descriptor, прошивка, enumeration, host-часть на Linux, о
 6. Для отладки — пройти таблицу в [`debugging.md`](references/debugging.md) и чек-лист.
 7. Завершить проверкой результата ниже.
 
+## Актуальная документация библиотек через Context7 (если доступен MCP)
+
+Перед написанием кода под конкретную библиотеку/стек полезно сверить актуальный API
+через Context7 MCP (если он подключён в клиенте; имена инструментов могут отличаться):
+
+1. Найти библиотеку — инструмент `resolve-library-id` (например, `libusb`, `hidapi`,
+   `hid-tools`, `TinyUSB`, `LUFA`, `avr-libc`, ядро Linux).
+2. Запросить документацию по теме — `query-docs` с найденным ID, вопросом и версией
+   (если известна); в старых клиентах инструмент может называться `get-library-docs`.
+3. Использовать выдачу как подсказку по API и примерам, а не как первоисточник:
+   истина — спецификации USB 2.0/3.x и HID 1.11/1.12, документация ядра Linux и
+   datasheet/errata MCU; результат сверять с установленными заголовками и версией
+   (`pkg-config --modversion libusb-1.0`, `hidapi`, `avr-gcc --version` и т.п.).
+
+Если Context7 недоступен или инструменты не найдены — не блокироваться: работать по
+первичным источникам и локальным заголовкам/документации.
+
 ## Проверка результата
 
 - [ ] Report descriptor: `bLength` item'ов корректен; `Collection`/`End Collection` сбалансированы;
@@ -264,3 +281,5 @@ report descriptor, прошивка, enumeration, host-часть на Linux, о
 - Datasheet ATmega32U4 (Microchip), errata ATmega32U4, документация avr-libc (`<avr/io.h>`, `<util/delay.h>`, `<avr/interrupt.h>`, `<avr/pgmspace.h>`, `avr/iom32u4.h`), документация LUFA и Arduino USB core, документация Caterina, схемы Arduino Leonardo и Pro Micro 5V/16MHz, 3.3V/8MHz, Teensy 2.0.
 - Datasheet ATmega328PB (Microchip), документация V-USB (Objective Development), схема Arduino Nano v3.0 конкретного производителя, datasheet CH340/FT232/CP210x.
 - Datasheet/errata — приоритет при расхождении с общими описаниями.
+- Context7 MCP (Upstash) — вспомогательный источник актуальной документации библиотек;
+  при расхождении приоритет у спецификаций, документации ядра и datasheet/errata MCU.
